@@ -106,7 +106,7 @@ class _WardsListScreenState extends ConsumerState<WardsListScreen> {
                 return ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: wards.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final ward = wards[index];
                     return Card(

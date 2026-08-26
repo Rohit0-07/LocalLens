@@ -12,7 +12,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 from app.api.deps import CurrentUser, SessionDep
 from app.core.exceptions import AppError
@@ -139,7 +139,7 @@ async def delete_media(media_id: str, db: SessionDep, user: CurrentUser) -> Medi
 
 
 @router.get("/files/{filename}")
-async def get_media_file(filename: str) -> FileResponse:
+async def get_media_file(filename: str):  # type: ignore[no-untyped-def]
     clean_name = Path(filename).name
     if not clean_name or clean_name != filename:
         raise HTTPException(
@@ -147,6 +147,19 @@ async def get_media_file(filename: str) -> FileResponse:
             detail="Invalid filename",
         )
     file_path = await asyncio.to_thread(find_media_path, clean_name)
-    if not file_path or not file_path.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
-    return FileResponse(file_path, headers={"X-Content-Type-Options": "nosniff"})
+    if file_path and file_path.exists():
+        return FileResponse(file_path, headers={"X-Content-Type-Options": "nosniff"})
+    # Bucket fallback: when storage is S3, redirect to public S3 URL
+    try:
+        from app.core.config import get_settings
+        from app.core.storage import get_storage
+
+        settings = get_settings()
+        if settings.is_s3_enabled():
+            storage = get_storage(settings)
+            s3_url = storage.url_for(clean_name)
+            if s3_url.startswith("http"):
+                return RedirectResponse(url=s3_url, status_code=307)
+    except Exception:
+        pass
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")

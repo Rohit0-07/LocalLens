@@ -28,12 +28,12 @@ class SearchApi implements SearchRepository {
       '/search',
       query: {
         'q': cleanQuery,
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
+        'latitude': ?latitude,
+        'longitude': ?longitude,
         if (status != null && status.isNotEmpty && status.toLowerCase() != 'all')
           'status': status,
         if (categories.isNotEmpty) 'categories': categories,
-        if (radiusKm != null) 'radius_km': radiusKm,
+        'radius_km': ?radiusKm,
         if (createdAfter != null)
           'created_after': createdAfter.toUtc().toIso8601String(),
         if (createdBefore != null)

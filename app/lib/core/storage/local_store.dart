@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:hive_ce_flutter/hive_flutter.dart';
+import '../config/obfuscate.dart';
 export 'storage_providers.dart';
 
 class LocalStore {
@@ -17,6 +18,7 @@ class LocalStore {
   static const _draftKey = 'current_draft';
   static const _savedDraftsKey = 'saved_drafts';
   static const _hasCompletedOnboardingKey = 'has_completed_onboarding';
+  static const _apiBaseUrlKey = 'api_base_url';
 
   Box<String>? _sessionBox;
   Box<String>? _draftsBox;
@@ -48,6 +50,27 @@ class LocalStore {
   String? restoreAccessToken() => _sessionBox?.get(_tokenKey);
 
   String? restoreUserId() => _sessionBox?.get(_userIdKey);
+
+  /// Runtime API base URL override (obfuscated at rest). Precedence:
+  /// runtime Hive value > compile-time dart-define > platform default.
+  String? restoreApiBaseUrl() {
+    final raw = _sessionBox?.get(_apiBaseUrlKey) ?? _draftsBox?.get(_apiBaseUrlKey);
+    if (raw == null || raw.isEmpty) return null;
+    final decoded = deobfuscate(raw);
+    if (decoded.isEmpty) return null;
+    return decoded;
+  }
+
+  Future<void> saveApiBaseUrl(String url) async {
+    final encoded = obfuscate(url);
+    await _sessionBox?.put(_apiBaseUrlKey, encoded);
+    await _draftsBox?.put(_apiBaseUrlKey, encoded);
+  }
+
+  Future<void> clearApiBaseUrl() async {
+    await _sessionBox?.delete(_apiBaseUrlKey);
+    await _draftsBox?.delete(_apiBaseUrlKey);
+  }
 
   Future<void> saveSession({
     required String accessToken,

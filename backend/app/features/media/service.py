@@ -13,8 +13,34 @@ from app.features.media.models import Media
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 _BACKEND_DIR = Path(__file__).resolve().parent.parent.parent.parent
-UPLOAD_DIR = _BACKEND_DIR / "uploads" / "media"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _resolve_upload_dir() -> Path:
+    """Resolve media directory from Settings (cloud) or fallback to local."""
+    try:
+        from app.core.config import get_settings
+
+        path = get_settings().resolve_media_dir()
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    except Exception:
+        fallback = _BACKEND_DIR / "uploads" / "media"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+UPLOAD_DIR = _resolve_upload_dir()
+
+
+def get_upload_dir() -> Path:
+    # Re-resolve on each call so tests that patch settings see fresh value;
+    # falls back to cached UPLOAD_DIR on error.
+    try:
+        from app.core.config import get_settings
+
+        return get_settings().resolve_media_dir()
+    except Exception:
+        return UPLOAD_DIR
 
 
 def find_media_path(filename: str) -> Path | None:
@@ -23,7 +49,9 @@ def find_media_path(filename: str) -> Path | None:
     if not clean_name or clean_name != filename:
         return None
 
+    upload_dir = get_upload_dir()
     candidates = [
+        upload_dir / clean_name,
         UPLOAD_DIR / clean_name,
         _BACKEND_DIR / "seed" / "media" / clean_name,
         Path(__file__).resolve().parent.parent.parent.parent / "seed" / "media" / clean_name,
@@ -166,14 +194,21 @@ def validate_and_reencode_image(image_bytes: bytes) -> bytes:
         ) from None
 
 
-def _write_thumbnail(image_bytes: bytes, thumb_path: Path) -> None:
-    """Generate and save a 300px JPEG thumbnail for the given image bytes."""
+def _thumbnail_bytes(image_bytes: bytes) -> bytes:
+    """Return 300px JPEG thumbnail bytes for the given image."""
     from PIL import Image
 
     with Image.open(BytesIO(image_bytes)) as img:
         thumb = img.convert("RGB") if img.mode != "RGB" else img
         thumb.thumbnail((300, 300))
-        thumb.save(thumb_path, format="JPEG")
+        out = BytesIO()
+        thumb.save(out, format="JPEG")
+        return out.getvalue()
+
+
+def _write_thumbnail(image_bytes: bytes, thumb_path: Path) -> None:
+    """Generate and save a 300px JPEG thumbnail for the given image bytes."""
+    thumb_path.write_bytes(_thumbnail_bytes(image_bytes))
 
 
 async def create_media_record(
@@ -199,17 +234,17 @@ async def create_media_record(
     filename = f"{media_id}.jpg"
     thumb_filename = f"thumb_{media_id}.jpg"
 
-    file_path = UPLOAD_DIR / filename
-    thumb_path = UPLOAD_DIR / thumb_filename
-
     file_bytes = await asyncio.to_thread(
         embed_exif_gps, image_bytes, captured_lat, captured_lng, captured_at
     )
-    await asyncio.to_thread(file_path.write_bytes, file_bytes)
-    await asyncio.to_thread(_write_thumbnail, image_bytes, thumb_path)
+    # Generate thumbnail bytes once to avoid re-reading file
+    thumb_bytes = await asyncio.to_thread(_thumbnail_bytes, image_bytes)
 
-    url = f"/api/v1/media/files/{filename}"
-    thumbnail_url = f"/api/v1/media/files/{thumb_filename}"
+    from app.core.storage import get_storage
+
+    storage = get_storage()
+    url = await storage.save(filename, file_bytes, content_type="image/jpeg")
+    thumbnail_url = await storage.save(thumb_filename, thumb_bytes, content_type="image/jpeg")
 
     media = Media(
         id=media_id,

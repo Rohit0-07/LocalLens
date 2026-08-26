@@ -57,8 +57,34 @@ flutter run
 with mock auth **disabled**, so the app boots straight into the live feed.
 
 - **iOS simulator / macOS / desktop**: use `127.0.0.1:8000` as above.
-- **Android emulator**: the host is `10.0.2.2`, not `127.0.0.1`. Edit
-  `app/lib/core/config/app_config.dart` (`apiBaseUrl`) accordingly.
+- **Android emulator**: the host is `10.0.2.2`, not `127.0.0.1`. `AppConfig` auto-detects this.
+- **Cloud**: no code change — just `--dart-define=API_BASE_URL=https://api.example.com/api/v1`:
+  ```sh
+  flutter run --dart-define=API_BASE_URL=https://api.example.com/api/v1
+  flutter build apk --dart-define=API_BASE_URL=https://api.example.com/api/v1
+  ```
+
+### Cloud deploy (backend + app, minimal env)
+
+**Backend** — give only DB URL + secrets; everything else mirrors local:
+
+```sh
+# On Render / Railway / Fly / any host:
+LOCALLENS_ENVIRONMENT=production
+DATABASE_URL=postgresql://user:pass@host:5432/locallens?sslmode=require
+LOCALLENS_JWT_SECRET=<32+ chars> LOCALLENS_ANON_HMAC_SECRET=<32+ chars>
+LOCALLENS_CORS_ORIGINS=https://your-app.example.com
+
+# Docker (migrations run on start):
+docker build -t locallens-backend ./backend
+docker run -p 8000:8000 --env-file backend/.env locallens-backend
+# health: GET /api/v1/health
+```
+
+See `backend/README.md` “Cloud deploy” and `app/README.md` “Cloud deploy” for details.
+Uploads live in `LOCALLENS_MEDIA_DIR` (`/app/uploads/media` in Docker — mount a volume).
+Camera / location / gallery permissions are already declared (`AndroidManifest.xml`,
+`Info.plist`) and work unchanged against a cloud backend.
 
 ### Demo flow
 

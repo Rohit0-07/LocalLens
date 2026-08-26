@@ -78,8 +78,6 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
 
     final resolutionType = issue.resolutionType;
     final isOfficialResolved = resolutionType == 'official';
-    final isCommunityResolved = resolutionType == 'community' ||
-        (isResolved && !isOfficialResolved);
 
     return Card(
       elevation: 2,
@@ -674,7 +672,7 @@ class _TimelineItem extends StatelessWidget {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  if (trailingWidget != null) trailingWidget!,
+                  ?trailingWidget,
                 ],
               ),
             ),

@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_print
 import 'package:local_lens/core/network/api_client.dart';
 import 'package:local_lens/features/auth/data/auth_api.dart';
 

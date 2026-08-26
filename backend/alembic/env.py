@@ -17,6 +17,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+# get_settings() already normalizes postgres:// -> postgresql+asyncpg:// etc.
+# For Alembic's offline / sync engine, asyncpg driver must be mapped to sync psycopg
+# or plain postgresql, but async migrations use async_engine_from_config with same URL.
+# Use the normalized async URL directly; sync offline uses literal_binds so driver mismatch is harmless.
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
 
 target_metadata = Base.metadata

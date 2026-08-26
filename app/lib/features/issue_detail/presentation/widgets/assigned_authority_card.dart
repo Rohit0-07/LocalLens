@@ -201,16 +201,18 @@ class _AssignedAuthorityCardState
                                     reason: reason,
                                   );
 
+                                  if (!mounted) return;
                                   if (modalCtx.mounted) {
                                     Navigator.pop(modalCtx);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(ctx.tr(
-                                            'report_submitted_success')),
-                                      ),
-                                    );
-                                    widget.onReportSubmitted?.call();
                                   }
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(context.tr(
+                                          'report_submitted_success')),
+                                    ),
+                                  );
+                                  widget.onReportSubmitted?.call();
                                 } catch (e) {
                                   setModalState(() {
                                     isSubmitting = false;

@@ -80,7 +80,7 @@ def _loaded_reporter(issue: Issue) -> User | None:
     would raise MissingGreenlet.
     """
     if "reporter" in issue.__dict__ and issue.__dict__.get("reporter") is not None:
-        return issue.__dict__["reporter"]
+        return cast(User | None, issue.__dict__["reporter"])
     return None
 
 
@@ -131,7 +131,7 @@ def reporter_label_for(issue: Issue) -> str:
     if reporter is not None:
         display = getattr(reporter, "display_name", None) or getattr(reporter, "username", None)
         if display:
-            return display
+            return str(display)
         masked = _masked_identity(issue)
         if masked:
             return masked
@@ -368,7 +368,7 @@ async def create_issue(
     )
     session.add(issue)
     await session.commit()
-    issue = await session.scalar(
+    reloaded = await session.scalar(
         select(Issue)
         .options(
             selectinload(Issue.reporter),
@@ -376,8 +376,9 @@ async def create_issue(
         )
         .where(Issue.id == issue.id)
     )
-    await _link_media_to_issue(session, issue, media_urls_list)
-    return issue  # type: ignore[return-value]
+    assert reloaded is not None
+    await _link_media_to_issue(session, reloaded, media_urls_list)
+    return reloaded
 
 
 async def list_issues_near(

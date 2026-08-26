@@ -1,0 +1,126 @@
+"""Pluggable media storage — local disk or S3-compatible bucket.
+
+Local is default and matches `backend/uploads/media` (via `Settings.resolve_media_dir`).
+When `storage_backend==s3` and `s3_bucket` is set, files are PUT to S3 via boto3
+(`asyncio.to_thread` to avoid blocking the event loop) and public URLs are returned.
+If boto3 is missing while S3 is enabled, a clear AppError is raised.
+"""
+
+# mypy: disable-error-code="import-untyped,attr-defined,no-untyped-call"
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Protocol
+
+from app.core.config import Settings
+
+# Keep local fallback path same as media service historically used.
+_BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+class StorageBackend(Protocol):
+    async def save(self, key: str, data: bytes, content_type: str = "image/jpeg") -> str: ...
+
+    async def delete(self, key: str) -> None: ...
+
+    def url_for(self, key: str) -> str: ...
+
+
+class LocalStorage:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.base_dir = settings.resolve_media_dir()
+        self.base_dir.mkdir(parents=True, exist_ok=True)
+
+    async def save(self, key: str, data: bytes, content_type: str = "image/jpeg") -> str:
+        # Use to_thread for file IO to not block event loop.
+        path = self.base_dir / Path(key).name
+        await asyncio.to_thread(path.write_bytes, data)
+        return f"/api/v1/media/files/{Path(key).name}"
+
+    async def delete(self, key: str) -> None:
+        path = self.base_dir / Path(key).name
+        await asyncio.to_thread(lambda: path.unlink(missing_ok=True))
+
+    def url_for(self, key: str) -> str:
+        return f"/api/v1/media/files/{Path(key).name}"
+
+
+class S3Storage:
+    def __init__(self, settings: Settings) -> None:
+        if not settings.s3_bucket:
+            raise ValueError("S3 bucket not configured (LOCALLENS_S3_BUCKET)")
+        self.settings = settings
+        self.bucket = settings.s3_bucket
+        self.public_base = settings.s3_public_base() or f"https://{self.bucket}.s3.amazonaws.com"
+        self._client = None  # lazy
+
+    def _client_or_raise(self) -> object:
+        if self._client is not None:
+            return self._client
+        try:
+            import boto3
+
+            kwargs: dict[str, object] = {}
+            if self.settings.s3_region:
+                kwargs["region_name"] = self.settings.s3_region
+            if self.settings.s3_endpoint_url:
+                kwargs["endpoint_url"] = self.settings.s3_endpoint_url
+            if self.settings.s3_access_key_id and self.settings.s3_secret_access_key:
+                kwargs["aws_access_key_id"] = self.settings.s3_access_key_id
+                kwargs["aws_secret_access_key"] = self.settings.s3_secret_access_key
+            self._client = boto3.client("s3", **kwargs)
+            return self._client
+        except ImportError as e:
+            from app.core.exceptions import AppError
+
+            raise AppError(
+                "S3 storage enabled but boto3 not installed. Add boto3 to dependencies or set LOCALLENS_STORAGE_BACKEND=local.",
+                status_code=500,
+                code="s3_not_configured",
+            ) from e
+
+    async def save(self, key: str, data: bytes, content_type: str = "image/jpeg") -> str:
+        clean = Path(key).name
+        client = self._client_or_raise()
+
+        def _put() -> None:
+            client.put_object(
+                Bucket=self.bucket,
+                Key=clean,
+                Body=data,
+                ContentType=content_type,
+                ACL="public-read",
+            )
+
+        await asyncio.to_thread(_put)
+        return f"{self.public_base.rstrip('/')}/{clean}"
+
+    async def delete(self, key: str) -> None:
+        clean = Path(key).name
+        client = self._client_or_raise()
+
+        def _del() -> None:
+            client.delete_object(Bucket=self.bucket, Key=clean)
+
+        await asyncio.to_thread(_del)
+
+    def url_for(self, key: str) -> str:
+        return f"{self.public_base.rstrip('/')}/{Path(key).name}"
+
+
+def get_storage(settings: Settings | None = None) -> StorageBackend:
+    from app.core.config import get_settings
+
+    s = settings or get_settings()
+    if s.is_s3_enabled():
+        try:
+            return S3Storage(s)
+        except Exception:
+            # Fallback to local if S3 misconfigured in dev (avoid crash)
+            if s.environment != "production":
+                return LocalStorage(s)
+            raise
+    return LocalStorage(s)

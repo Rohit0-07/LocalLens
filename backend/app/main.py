@@ -16,12 +16,17 @@ from app.features.media.router import router as media_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    settings = app.state.settings
+    settings: Settings = app.state.settings
     if settings.environment == "development":
         await app.state.database.create_all()
         from app.core.data_sync import run_startup_sync
 
         await run_startup_sync(app.state.database)
+    else:
+        # Production (Postgres): schema is managed by Alembic migrations.
+        # `alembic upgrade head` is run in the Docker entrypoint / manually.
+        # Do not call create_all or data_sync here.
+        pass
     yield
     await app.state.database.dispose()
 
@@ -29,12 +34,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
+    # Ensure upload directory exists (cloud volume or local tmp)
+    try:
+        settings.resolve_media_dir().mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
     app = FastAPI(title=settings.app_name, version=settings.version, lifespan=lifespan)
     app.state.settings = settings
     app.state.database = Database(settings.database_url)
+    cors_origins = settings.get_cors_origins()
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origins,
+        allow_origins=cors_origins,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
