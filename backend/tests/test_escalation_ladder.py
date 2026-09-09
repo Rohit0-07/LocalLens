@@ -52,9 +52,7 @@ async def test_escalation_unacknowledged_to_escalating_after_24h(
         await session.commit()
 
     # Escalations are only evaluated by the admin batch sweep, not on reads.
-    trigger_res = await client.post(
-        "/api/v1/issues/evaluate-escalations", headers=admin_headers
-    )
+    trigger_res = await client.post("/api/v1/issues/evaluate-escalations", headers=admin_headers)
     assert trigger_res.status_code == 200
 
     get_res = await client.get(f"/api/v1/issues/{issue_id}")
@@ -113,9 +111,7 @@ async def test_escalation_under_review_to_forwarded_after_7d(
         await session.commit()
 
     # Escalations are only evaluated by the admin batch sweep, not on reads.
-    trigger_res = await client.post(
-        "/api/v1/issues/evaluate-escalations", headers=admin_headers
-    )
+    trigger_res = await client.post("/api/v1/issues/evaluate-escalations", headers=admin_headers)
     assert trigger_res.status_code == 200
 
     get_res = await client.get(f"/api/v1/issues/{issue_id}")
@@ -180,15 +176,11 @@ async def test_escalation_evaluation_trigger_batch_updates(
     # Missing token -> 401; authenticated non-admin -> 403 (admin/moderator only)
     anon_trigger = await client.post("/api/v1/issues/evaluate-escalations")
     assert anon_trigger.status_code == 401
-    citizen_trigger = await client.post(
-        "/api/v1/issues/evaluate-escalations", headers=auth_headers
-    )
+    citizen_trigger = await client.post("/api/v1/issues/evaluate-escalations", headers=auth_headers)
     assert citizen_trigger.status_code == 403
     assert citizen_trigger.json()["error_code"] == "admin_required"
 
-    trigger_res = await client.post(
-        "/api/v1/issues/evaluate-escalations", headers=admin_headers
-    )
+    trigger_res = await client.post("/api/v1/issues/evaluate-escalations", headers=admin_headers)
     assert trigger_res.status_code == 200
     assert trigger_res.json()["updated"] == 2
 

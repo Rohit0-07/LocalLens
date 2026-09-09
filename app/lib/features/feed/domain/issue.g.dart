@@ -9,6 +9,7 @@ part of 'issue.dart';
 _AssignedAuthority _$AssignedAuthorityFromJson(Map<String, dynamic> json) =>
     _AssignedAuthority(
       id: json['id'] as String,
+      userId: (json['user_id'] as num?)?.toInt(),
       officialName: json['official_name'] as String,
       title: json['title'] as String,
       ward: json['ward'] as String,
@@ -23,6 +24,7 @@ _AssignedAuthority _$AssignedAuthorityFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$AssignedAuthorityToJson(_AssignedAuthority instance) =>
     <String, dynamic>{
       'id': instance.id,
+      'user_id': instance.userId,
       'official_name': instance.officialName,
       'title': instance.title,
       'ward': instance.ward,

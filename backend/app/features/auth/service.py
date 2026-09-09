@@ -64,9 +64,7 @@ async def request_otp(session: AsyncSession, settings: Settings, phone: str) -> 
         logger.debug("otp for %s is %s", phone, code)
 
 
-async def _default_username(
-    session: AsyncSession, phone: str | None, email: str | None
-) -> str:
+async def _default_username(session: AsyncSession, phone: str | None, email: str | None) -> str:
     """Generate a unique default username for a newly created user.
 
     Derives a base from the phone tail (or email local part) and appends a
@@ -83,9 +81,7 @@ async def _default_username(
     username = base
     counter = 1
     while True:
-        exists = await session.scalar(
-            select(User.id).where(User.username == username)
-        )
+        exists = await session.scalar(select(User.id).where(User.username == username))
         if exists is None:
             return username
         counter += 1

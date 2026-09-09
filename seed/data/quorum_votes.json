@@ -1,65 +1,296 @@
 [
   {
     "issue_id": 6,
-    "user_id": 10,
+    "user_id": 5,
     "vote": "confirm",
-    "reason": "The outflow has stopped after the drain was jetted.",
-    "created_at": "2026-08-08T09:00:00"
+    "reason": "Chamber cleaned out and vacuumed.",
+    "created_at": "2026-08-10T16:00:00"
   },
   {
     "issue_id": 7,
-    "user_id": 6,
+    "user_id": 3,
     "vote": "confirm",
-    "reason": "Leak stopped and the road patch looks solid.",
-    "created_at": "2026-07-19T09:00:00"
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-05T17:00:00"
   },
   {
     "issue_id": 7,
-    "user_id": 9,
+    "user_id": 4,
     "vote": "confirm",
-    "reason": "No more water on the crossing.",
-    "created_at": "2026-07-19T10:00:00"
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-05T17:00:00"
   },
   {
-    "issue_id": 7,
-    "user_id": 10,
-    "vote": "confirm",
-    "reason": "Confirmed, repair is complete.",
-    "created_at": "2026-07-19T11:00:00"
-  },
-  {
-    "issue_id": 10,
+    "issue_id": 8,
     "user_id": 3,
     "vote": "dispute",
-    "reason": "The wires were re-secured yesterday, this fix should be confirmed.",
-    "created_at": "2026-08-08T08:30:00"
+    "reason": "Only loose stone powder dumped, tar was not applied.",
+    "created_at": "2026-08-07T12:00:00"
+  },
+  {
+    "issue_id": 8,
+    "user_id": 5,
+    "vote": "dispute",
+    "reason": "Dangerous sharp metal edges still sticking out.",
+    "created_at": "2026-08-07T12:00:00"
   },
   {
     "issue_id": 15,
     "user_id": 3,
     "vote": "confirm",
-    "reason": "Tanker has started coming again.",
-    "created_at": "2026-07-13T09:00:00"
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-03T18:00:00"
   },
   {
     "issue_id": 15,
     "user_id": 4,
     "vote": "confirm",
-    "reason": "Water supply restored for our lane.",
-    "created_at": "2026-07-14T09:00:00"
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-03T18:00:00"
+  },
+  {
+    "issue_id": 16,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-03T15:00:00"
+  },
+  {
+    "issue_id": 16,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-03T15:00:00"
+  },
+  {
+    "issue_id": 17,
+    "user_id": 5,
+    "vote": "confirm",
+    "reason": "Chamber cleaned out and vacuumed.",
+    "created_at": "2026-08-09T11:00:00"
+  },
+  {
+    "issue_id": 18,
+    "user_id": 3,
+    "vote": "dispute",
+    "reason": "Only loose stone powder dumped, tar was not applied.",
+    "created_at": "2026-08-07T17:00:00"
+  },
+  {
+    "issue_id": 18,
+    "user_id": 5,
+    "vote": "dispute",
+    "reason": "Dangerous sharp metal edges still sticking out.",
+    "created_at": "2026-08-07T17:00:00"
+  },
+  {
+    "issue_id": 27,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-06T11:00:00"
+  },
+  {
+    "issue_id": 27,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-06T11:00:00"
+  },
+  {
+    "issue_id": 33,
+    "user_id": 5,
+    "vote": "confirm",
+    "reason": "Chamber cleaned out and vacuumed.",
+    "created_at": "2026-08-10T18:00:00"
+  },
+  {
+    "issue_id": 37,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-07T16:00:00"
+  },
+  {
+    "issue_id": 37,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-07T16:00:00"
+  },
+  {
+    "issue_id": 41,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-06T15:00:00"
+  },
+  {
+    "issue_id": 41,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-06T15:00:00"
+  },
+  {
+    "issue_id": 46,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person, work is completed satisfactorily.",
+    "created_at": "2026-08-07T14:00:00"
+  },
+  {
+    "issue_id": 46,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Road is clear and water has drained.",
+    "created_at": "2026-08-07T14:00:00"
+  },
+  {
+    "issue_id": 7,
+    "user_id": 6,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T17:00:00"
   },
   {
     "issue_id": 15,
-    "user_id": 5,
+    "user_id": 6,
     "vote": "confirm",
-    "reason": "Confirmed, tanker service is back to normal.",
-    "created_at": "2026-07-15T10:00:00"
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-03T18:00:00"
   },
   {
     "issue_id": 16,
     "user_id": 6,
     "vote": "confirm",
-    "reason": "Barricades are in place near the culvert.",
-    "created_at": "2026-08-07T10:00:00"
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-03T15:00:00"
+  },
+  {
+    "issue_id": 27,
+    "user_id": 8,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T11:00:00"
+  },
+  {
+    "issue_id": 27,
+    "user_id": 20,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T11:00:00"
+  },
+  {
+    "issue_id": 27,
+    "user_id": 9,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T11:00:00"
+  },
+  {
+    "issue_id": 37,
+    "user_id": 6,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-07T16:00:00"
+  },
+  {
+    "issue_id": 41,
+    "user_id": 6,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T15:00:00"
+  },
+  {
+    "issue_id": 46,
+    "user_id": 6,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-07T14:00:00"
+  },
+  {
+    "issue_id": 50,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T17:00:00"
+  },
+  {
+    "issue_id": 50,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T17:00:00"
+  },
+  {
+    "issue_id": 50,
+    "user_id": 6,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-06T17:00:00"
+  },
+  {
+    "issue_id": 51,
+    "user_id": 3,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T16:00:00"
+  },
+  {
+    "issue_id": 51,
+    "user_id": 4,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T16:00:00"
+  },
+  {
+    "issue_id": 51,
+    "user_id": 6,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T16:00:00"
+  },
+  {
+    "issue_id": 53,
+    "user_id": 8,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T20:00:00"
+  },
+  {
+    "issue_id": 53,
+    "user_id": 20,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T20:00:00"
+  },
+  {
+    "issue_id": 53,
+    "user_id": 9,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-05T20:00:00"
+  },
+  {
+    "issue_id": 54,
+    "user_id": 8,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-07T15:00:00"
+  },
+  {
+    "issue_id": 54,
+    "user_id": 20,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-07T15:00:00"
+  },
+  {
+    "issue_id": 54,
+    "user_id": 9,
+    "vote": "confirm",
+    "reason": "Verified in person on-site, work is completed satisfactorily.",
+    "created_at": "2026-08-07T15:00:00"
   }
 ]

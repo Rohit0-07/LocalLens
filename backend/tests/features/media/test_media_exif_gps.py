@@ -33,11 +33,7 @@ def _as_float(value):
     if isinstance(value, tuple):
         if len(value) == 3:  # DMS: (deg, minutes, seconds)
             deg, minutes, seconds = value
-            return (
-                _as_float(deg)
-                + _as_float(minutes) / 60.0
-                + _as_float(seconds) / 3600.0
-            )
+            return _as_float(deg) + _as_float(minutes) / 60.0 + _as_float(seconds) / 3600.0
         if len(value) == 2:  # single rational (numerator, denominator)
             return _as_float(value[0]) / _as_float(value[1])
     return float(value)

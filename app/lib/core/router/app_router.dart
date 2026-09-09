@@ -13,6 +13,7 @@ import '../../features/compose/presentation/drafts_screen.dart';
 import '../../features/compose/presentation/media_library_screen.dart';
 import '../../features/feed/presentation/feed_providers.dart';
 import '../../features/feed/presentation/feed_screen.dart';
+import '../../features/geo/presentation/providers/geo_providers.dart';
 import '../../features/inbox/presentation/inbox_screen.dart';
 import '../../features/issue_detail/presentation/issue_detail_screen.dart';
 import '../../features/map/presentation/screens/map_screen.dart';
@@ -29,6 +30,8 @@ import '../../features/profile/presentation/screens/settings_screen.dart';
 import '../../features/reels/presentation/reels_screen.dart';
 import '../../features/rep_dashboard/presentation/rep_dashboard_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
+import '../../features/ward/domain/local_talk_post.dart';
+import '../../features/ward/presentation/screens/local_talk_detail_screen.dart';
 import '../../features/ward/presentation/screens/wards_list_screen.dart';
 import '../../features/ward/presentation/ward_detail_screen.dart';
 import '../../features/ward/presentation/widgets/local_talk_compose_sheet.dart';
@@ -94,10 +97,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final uri = state.uri;
       if (uri.scheme == 'locallens') {
         // Legacy deep links to social destinations that are not yet built
-        // (Talk / Representative / Win / Notice details). Redirect straight
+        // (Representative / Win / Notice details). Redirect straight
         // to the feed instead of dead-ending on a placeholder.
+        // Talk details are built and route directly to /talk/:id.
         final legacyHost =
-            uri.host == 'talk' ||
             uri.host == 'rep' ||
             uri.host == 'win' ||
             uri.host == 'notice';
@@ -108,10 +111,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         return path;
       }
 
-      // Path-form legacy deep links (e.g. /talk/45) to destinations that are
-      // not yet built redirect to the feed as well.
-      if (uri.path.startsWith('/talk/') ||
-          uri.path.startsWith('/rep/') ||
+      // Path-form legacy deep links to destinations that are
+      // not yet built redirect to the feed as well. Talk detail (/talk/:id)
+      // is fully built and navigates to LocalTalkDetailScreen.
+      if (uri.path.startsWith('/rep/') ||
           uri.path.startsWith('/win/') ||
           uri.path.startsWith('/notice/')) {
         return RoutePaths.feed;
@@ -206,6 +209,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           final idStr = state.pathParameters['id'];
           final issueId = int.tryParse(idStr ?? '') ?? 0;
           return IssueDetailScreen(issueId: issueId);
+        },
+      ),
+      GoRoute(
+        path: RoutePaths.localTalkDetail,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final idStr = state.pathParameters['id'];
+          final talkId = int.tryParse(idStr ?? '') ?? 0;
+          final post = state.extra is LocalTalkPost
+              ? state.extra as LocalTalkPost
+              : null;
+          return LocalTalkDetailScreen(talkId: talkId, initialPost: post);
         },
       ),
       GoRoute(
@@ -335,9 +350,13 @@ class _AppShellState extends ConsumerState<_AppShell> {
                     );
                     return;
                   }
+                  final wardLoc = ref.read(wardLocationProvider);
+                  final targetWardSlug = (wardLoc is WardLocationSuccess && wardLoc.wardSlug != null)
+                      ? wardLoc.wardSlug!
+                      : 'ward-45-urban-central';
                   LocalTalkComposeSheet.show(
                     context,
-                    'ward-45-urban-central',
+                    targetWardSlug,
                     onPostSubmitted: () =>
                         ref.read(multiTypeFeedProvider.notifier).refresh(),
                   );
@@ -422,42 +441,29 @@ class _SocialDock extends StatelessWidget {
             onTap: () => onSelect(index),
             borderRadius: BorderRadius.circular(12),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? AppColors.brand.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Badge(
-                      isLabelVisible: badge != null && badge > 0,
-                      label: badge != null && badge > 0 ? Text('$badge') : null,
-                      child: Icon(
-                        selected ? selectedIcon : icon,
-                        color: color,
-                        size: 24,
-                      ),
-                    ),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.brand.withValues(alpha: 0.12)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Badge(
+                    isLabelVisible: badge != null && badge > 0,
+                    label: badge != null && badge > 0 ? Text('$badge') : null,
+                    child: Icon(
+                      selected ? selectedIcon : icon,
                       color: color,
-                      fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                      size: 24,
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -472,7 +478,7 @@ class _SocialDock extends StatelessWidget {
       ),
       child: SafeArea(
         child: Container(
-          height: 64,
+          height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Row(
             children: [
@@ -497,23 +503,23 @@ class _SocialDock extends StatelessWidget {
                       key: const Key('createDockButton'),
                       onTap: onCreate,
                       child: Container(
-                        width: 48,
-                        height: 48,
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
                           color: AppColors.brand,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
                               color: AppColors.brand.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
                             ),
                           ],
                         ),
                         child: const Icon(
                           Icons.add_rounded,
                           color: Colors.white,
-                          size: 28,
+                          size: 26,
                         ),
                       ),
                     ),

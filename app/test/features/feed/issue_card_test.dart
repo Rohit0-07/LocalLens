@@ -421,4 +421,52 @@ void main() {
       expect(find.text('5'), findsOneWidget);
     });
   });
+
+  group('IssueCard Header Layout Overflow Regression', () {
+    testWidgets(
+        'renders long ward name without RenderFlex overflow in narrow viewport',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final issue = Issue.fromJson({
+        'id': 40,
+        'title': 'Cobblestone depression forming puddle after minor rain',
+        'description': 'Heritage lane pavers sunken by 4 inches.',
+        'category': 'road',
+        'status': 'under_review',
+        'latitude': 19.1136,
+        'longitude': 72.8697,
+        'ward': 'Ward 45, Urban Central Extended Suburb Zone',
+        'is_anonymous': false,
+        'reporter_label': 'Citizen John With Very Long Name',
+        'created_at': '2026-08-16T08:00:00Z',
+        'upvotes_count': 10,
+        'has_upvoted': false,
+      });
+
+      final repo = _FakeFeedRepository(issues: [issue]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            fakeVoterLocationOverride,
+            feedRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: IssueCard(issue: issue),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('issueHeaderMeta_40')), findsOneWidget);
+      expect(find.byKey(const Key('issueCardWardLink_40')), findsOneWidget);
+    });
+  });
 }

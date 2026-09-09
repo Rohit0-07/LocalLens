@@ -85,9 +85,7 @@ async def test_otp_invalidated_after_five_failed_attempts(client: AsyncClient) -
         )
         assert response.status_code == 400
     # Even the correct code is rejected once the OTP is invalidated.
-    response = await client.post(
-        "/api/v1/auth/otp/verify", json={"phone": phone, "code": "000000"}
-    )
+    response = await client.post("/api/v1/auth/otp/verify", json={"phone": phone, "code": "000000"})
     assert response.status_code == 400
     assert response.json()["code"] == "otp_invalid"
 
@@ -114,9 +112,7 @@ async def test_otp_verify_rate_limited_per_phone(client: AsyncClient) -> None:
     assert response.json()["code"] == "rate_limited"
 
 
-async def test_banned_user_rejected_on_authenticated_endpoints(
-    app, client: AsyncClient
-) -> None:
+async def test_banned_user_rejected_on_authenticated_endpoints(app, client: AsyncClient) -> None:
     from app.features.auth.models import User
     from sqlalchemy import update
 

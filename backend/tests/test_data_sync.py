@@ -131,8 +131,12 @@ async def test_apply_is_idempotent(tmp_path: Path):
         await export_database(source, out_path=out_path, include_media=False, bundle_dir=bundle)
 
         await target.create_all()
-        first = await apply_sync_file(target, file_path=out_path, delete_on_success=False, bundle_dir=bundle)
-        second = await apply_sync_file(target, file_path=out_path, delete_on_success=False, bundle_dir=bundle)
+        first = await apply_sync_file(
+            target, file_path=out_path, delete_on_success=False, bundle_dir=bundle
+        )
+        second = await apply_sync_file(
+            target, file_path=out_path, delete_on_success=False, bundle_dir=bundle
+        )
 
         assert first["rows_upserted"] == second["rows_upserted"]
         assert await _dump_counts(target) == await _dump_counts(source)
@@ -243,7 +247,9 @@ async def test_apply_missing_snapshot_raises(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_run_startup_sync_noop_without_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+async def test_run_startup_sync_noop_without_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     db = Database(_settings().database_url)
     monkeypatch.setattr("app.core.data_sync.SYNC_FILE", tmp_path / "absent.sql")
     try:

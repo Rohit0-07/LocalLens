@@ -141,13 +141,9 @@ def embed_exif_gps(
 
         gps_ifd: dict[int, object] = {
             GPS.GPSLatitudeRef: "N" if lat >= 0 else "S",
-            GPS.GPSLatitude: tuple(
-                IFDRational(num, den) for num, den in _dms_rationals(lat)
-            ),
+            GPS.GPSLatitude: tuple(IFDRational(num, den) for num, den in _dms_rationals(lat)),
             GPS.GPSLongitudeRef: "E" if lng >= 0 else "W",
-            GPS.GPSLongitude: tuple(
-                IFDRational(num, den) for num, den in _dms_rationals(lng)
-            ),
+            GPS.GPSLongitude: tuple(IFDRational(num, den) for num, den in _dms_rationals(lng)),
         }
         if captured_at is not None:
             captured_utc = captured_at.astimezone(UTC)
@@ -282,9 +278,7 @@ async def delete_media_record(
     if media is None or media.deleted_at is not None:
         return None
     if media.user_id != str(user_id):
-        raise AppError(
-            "Not authorized to delete this media", status_code=403, code="forbidden"
-        )
+        raise AppError("Not authorized to delete this media", status_code=403, code="forbidden")
     if media.issue_id is not None:
         from app.features.issues.models import Issue
 

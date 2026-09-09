@@ -47,7 +47,9 @@ def _check_otp_verify_rate_limit(request: Request, key: str) -> None:
 
 
 @router.post("/otp/request", status_code=status.HTTP_204_NO_CONTENT)
-async def request_otp(payload: OtpRequest, request: Request, session: SessionDep, settings: SettingsDep) -> Response:
+async def request_otp(
+    payload: OtpRequest, request: Request, session: SessionDep, settings: SettingsDep
+) -> Response:
     _check_otp_request_rate_limit(request, payload.phone)
     await service.request_otp(session, settings, payload.phone)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

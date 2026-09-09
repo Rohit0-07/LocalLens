@@ -22,9 +22,7 @@ async def test_first_time_display_name_setup_does_not_consume_limit(
     assert me.json()["display_name"] is None
     assert me.json()["display_name_changes_remaining"] == 2
 
-    res = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Alice"}
-    )
+    res = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Alice"})
     assert res.status_code == 200
     data = res.json()
     assert data["display_name"] == "Alice"
@@ -38,30 +36,22 @@ async def test_display_name_two_changes_then_third_real_change_429(
     headers = await create_user_headers("+919876543210")
 
     # First-time setup (no-op on the budget).
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Alice"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Alice"})
     assert r.status_code == 200
     assert r.json()["display_name_changes_remaining"] == 2
 
     # Change 1.
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Bob"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Bob"})
     assert r.status_code == 200
     assert r.json()["display_name_changes_remaining"] == 1
 
     # Change 2.
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Carol"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Carol"})
     assert r.status_code == 200
     assert r.json()["display_name_changes_remaining"] == 0
 
     # Change 3 -> 429 with code `name_change_limit`.
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Dave"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Dave"})
     assert r.status_code == 429
     body = r.json()
     assert body["code"] == "name_change_limit"
@@ -72,19 +62,13 @@ async def test_identical_display_name_is_noop_and_keeps_remaining(
     client: httpx.AsyncClient, create_user_headers
 ) -> None:
     headers = await create_user_headers("+919876543210")
-    await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Alice"}
-    )
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Bob"}
-    )
+    await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Alice"})
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Bob"})
     assert r.status_code == 200
     assert r.json()["display_name_changes_remaining"] == 1
 
     # Identical value must not consume a change.
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"display_name": "Bob"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"display_name": "Bob"})
     assert r.status_code == 200
     data = r.json()
     assert data["display_name"] == "Bob"
@@ -96,18 +80,14 @@ async def test_bio_set_once_then_immediate_second_change_429(
 ) -> None:
     headers = await create_user_headers("+919876543210")
 
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"bio": "Hello neighbours!"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"bio": "Hello neighbours!"})
     assert r.status_code == 200
     data = r.json()
     assert data["bio"] == "Hello neighbours!"
     # First-time setup still sets the clock.
     assert data["bio_next_change_allowed_at"] is not None
 
-    r = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"bio": "Updated bio"}
-    )
+    r = await client.patch("/api/v1/auth/me", headers=headers, json={"bio": "Updated bio"})
     assert r.status_code == 429
     body = r.json()
     assert body["code"] == "bio_change_limited"
@@ -170,21 +150,15 @@ async def test_bio_exceeding_200_chars_rejected_by_schema(
     client: httpx.AsyncClient, create_user_headers
 ) -> None:
     headers = await create_user_headers("+919876543210")
-    res = await client.patch(
-        "/api/v1/auth/me", headers=headers, json={"bio": "x" * 201}
-    )
+    res = await client.patch("/api/v1/auth/me", headers=headers, json={"bio": "x" * 201})
     assert res.status_code == 422
 
 
-async def test_guest_cannot_update_profile(
-    client: httpx.AsyncClient, create_user_headers
-) -> None:
+async def test_guest_cannot_update_profile(client: httpx.AsyncClient, create_user_headers) -> None:
     guest_res = await client.post("/api/v1/auth/guest")
     assert guest_res.status_code == 200
     guest_headers = {"Authorization": f"Bearer {guest_res.json()['access_token']}"}
 
-    res = await client.patch(
-        "/api/v1/auth/me", headers=guest_headers, json={"bio": "hi"}
-    )
+    res = await client.patch("/api/v1/auth/me", headers=guest_headers, json={"bio": "hi"})
     assert res.status_code == 400
     assert res.json()["code"] == "guest_restricted"

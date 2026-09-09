@@ -77,9 +77,7 @@ async def test_upload_media_endpoint_json(client: AsyncClient, auth_headers: dic
 
 
 @pytest.mark.asyncio
-async def test_upload_media_endpoint_multipart(
-    client: AsyncClient, auth_headers: dict[str, str]
-):
+async def test_upload_media_endpoint_multipart(client: AsyncClient, auth_headers: dict[str, str]):
     file_data = _make_jpeg_bytes()
     files = {"file": ("test.jpg", file_data, "image/jpeg")}
     data = {

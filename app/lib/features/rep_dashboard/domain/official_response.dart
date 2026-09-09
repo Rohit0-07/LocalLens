@@ -9,6 +9,7 @@ class OfficialResponse {
   final int? estimatedResolutionDays;
   final String? statusUpdate;
   final DateTime? createdAt;
+  final int? userId;
 
   const OfficialResponse({
     required this.id,
@@ -21,6 +22,7 @@ class OfficialResponse {
     this.estimatedResolutionDays,
     this.statusUpdate,
     this.createdAt,
+    this.userId,
   });
 
   factory OfficialResponse.fromJson(Map<String, dynamic> json) {
@@ -35,6 +37,7 @@ class OfficialResponse {
       estimatedResolutionDays: json['estimated_resolution_days'] as int?,
       statusUpdate: json['status_update'] as String?,
       createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : null,
+      userId: json['user_id'] as int?,
     );
   }
 
@@ -49,5 +52,6 @@ class OfficialResponse {
     'estimated_resolution_days': estimatedResolutionDays,
     'status_update': statusUpdate,
     'created_at': createdAt?.toIso8601String(),
+    'user_id': userId,
   };
 }

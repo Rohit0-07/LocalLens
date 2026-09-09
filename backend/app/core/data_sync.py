@@ -136,7 +136,7 @@ def _upsert_statement(table: str, columns: list[str], primary_keys: list[str], r
         sets = f'"{primary_keys[0]}" = excluded."{primary_keys[0]}"'
     return (
         f'INSERT INTO "{table}" ({quoted_cols}) VALUES ({values}) '
-        f'ON CONFLICT ({target}) DO UPDATE SET {sets};'
+        f"ON CONFLICT ({target}) DO UPDATE SET {sets};"
     )
 
 
@@ -229,10 +229,16 @@ async def export_database(
 
     bundled: list[str] = []
     if include_media:
-        dirs = media_dirs if media_dirs is not None else [d for d in default_media_dirs() if d.is_dir()]
+        dirs = (
+            media_dirs
+            if media_dirs is not None
+            else [d for d in default_media_dirs() if d.is_dir()]
+        )
         bundled = _bundle_media(media_filenames, dirs, bundle)
 
-    logger.info("Exported %d rows across %d tables to %s", sum(counts.values()), len(counts), out_path)
+    logger.info(
+        "Exported %d rows across %d tables to %s", sum(counts.values()), len(counts), out_path
+    )
     return {"tables": counts, "media": bundled}
 
 
@@ -357,7 +363,11 @@ async def apply_sync_file(
         file_path,
         len(restored),
     )
-    return {"statements": counts["statements"], "rows_upserted": counts.get("rows_upserted", 0), "media": restored}
+    return {
+        "statements": counts["statements"],
+        "rows_upserted": counts.get("rows_upserted", 0),
+        "media": restored,
+    }
 
 
 async def run_startup_sync(database: Database) -> dict[str, Any] | None:

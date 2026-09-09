@@ -330,9 +330,19 @@ async def create_local_talk_post(
     sanitized_title = sanitize_text(payload.title)
     sanitized_body = sanitize_text(payload.body)
 
-    author_name = "Verified Citizen"
-    if getattr(user, "phone", None):
-        author_name = f"User {user.id}"
+    author_name = (
+        getattr(user, "display_name", None) or getattr(user, "username", None) or f"User {user.id}"
+    )
+
+    lat = payload.latitude
+    lng = payload.longitude
+    if lat is None or lng is None:
+        stmt = select(Ward).where(Ward.slug == ward_slug)
+        res = await session.execute(stmt)
+        ward = res.scalar_one_or_none()
+        if ward is not None:
+            lat = lat if lat is not None else ward.center_latitude
+            lng = lng if lng is not None else ward.center_longitude
 
     post = LocalTalkPost(
         ward_slug=ward_slug,
@@ -341,8 +351,8 @@ async def create_local_talk_post(
         title=sanitized_title,
         body=sanitized_body,
         topic=payload.topic or "General",
-        latitude=payload.latitude,
-        longitude=payload.longitude,
+        latitude=lat,
+        longitude=lng,
     )
     session.add(post)
     await session.commit()
@@ -443,6 +453,7 @@ def to_local_talk_post_out(post: LocalTalkPost) -> LocalTalkPostOut:
     return LocalTalkPostOut(
         id=post.id,
         ward_slug=post.ward_slug,
+        author_id=post.author_id,
         author_name=post.author_name,
         title=post.title,
         body=post.body,

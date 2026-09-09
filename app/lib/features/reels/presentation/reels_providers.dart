@@ -58,22 +58,34 @@ class ReelsController extends AsyncNotifier<ReelsState> {
 
   Future<ReelsState> _fetchPage({String? cursor}) async {
     final coords = await _coords();
-    final items = await _repo.fetchMultiTypeFeed(
+    var items = await _repo.fetchMultiTypeFeed(
       latitude: coords.lat,
       longitude: coords.lng,
       type: 'issue',
       cursor: cursor,
       limit: 10,
     );
-    final mediaItems =
-        items.where((i) => i.issue?.mediaUrls.isNotEmpty ?? false).toList();
+    // Fall back to unscoped global feed if geo-query returns no items,
+    // ensuring reels are always visible anywhere in the world.
+    if (items.isEmpty) {
+      items = await _repo.fetchMultiTypeFeed(
+        type: 'issue',
+        cursor: cursor,
+        limit: 20,
+      );
+    }
+    final mediaItems = items.where((i) {
+      final issue = i.issue;
+      if (issue == null) return false;
+      return issue.mediaUrls.isNotEmpty ||
+          (issue.videoUrl != null && issue.videoUrl!.trim().isNotEmpty);
+    }).toList();
+
     final last = mediaItems.isNotEmpty ? mediaItems.last : (items.isNotEmpty ? items.last : null);
     final nextCursor = last?.issue?.createdAt.toUtc().toIso8601String();
-    // Guard against cursor stalls: if the page advanced nowhere (empty page or
-    // a last item sharing the incoming cursor), stop instead of looping/sticking.
     final advanced = nextCursor != null && nextCursor != cursor;
     return ReelsState(
-      items: advanced ? mediaItems : const [],
+      items: advanced ? mediaItems : (cursor == null && mediaItems.isNotEmpty ? mediaItems : const []),
       cursor: advanced ? nextCursor : cursor,
       hasMore: advanced && items.length >= 10,
     );

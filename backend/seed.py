@@ -20,13 +20,14 @@ import asyncio
 import json
 import shutil
 from collections import Counter
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from app.core.config import Settings
 from app.core.database import Database
-from app.core.security import derive_anonymous_identity
+from app.core.security import derive_anonymous_identity, hash_secret
+from app.core.seed_schema import apply_seed_defaults_with_reminders, inspect_schema_drift
 from app.features.auth.models import OtpCode, User
 from app.features.gamification.models import UserBadge, UserGamification
 from app.features.issues.geohash import encode_geohash
@@ -43,8 +44,8 @@ from app.features.issues.models import (
 from app.features.media.models import Media
 from app.features.notifications.models import Notification
 from app.features.representatives.models import OfficialResponse, RepresentativeProfile
-from app.features.wards.models import Ward
-from sqlalchemy import select
+from app.features.wards.models import LocalTalkPost, Notice, Ward
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 #: tables touched by the seeder (deleted first when --clear is used, children first)
@@ -63,6 +64,8 @@ _TABLES: list[Any] = [
     UserGamification,
     RepresentativeProfile,
     Issue,
+    LocalTalkPost,
+    Notice,
     OtpCode,
     User,
     Ward,
@@ -83,6 +86,8 @@ _DATA_FILES = [
     "gamification",
     "official_responses",
     "quorum_votes",
+    "notices",
+    "local_talk",
 ]
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -160,7 +165,9 @@ def _sync_media_files(data: dict[str, list[dict[str, Any]]] | None = None) -> No
     # Issues whose category has no sample folder fall back to any sample.
     issues = data.get("issues", [])
     images_root = _REPO_ROOT / "seed" / "images"
-    all_category_dirs = sorted(p for p in images_root.iterdir() if p.is_dir()) if images_root.exists() else []
+    all_category_dirs = (
+        sorted(p for p in images_root.iterdir() if p.is_dir()) if images_root.exists() else []
+    )
 
     def _sample_sources(category: str) -> list[Path]:
         cat_dir = images_root / category
@@ -208,6 +215,7 @@ async def _seed_users(
         return row["id"]
 
     def factory(row: dict[str, Any]) -> User:
+        row = apply_seed_defaults_with_reminders(User, row, "users.json")
         return User(
             id=row["id"],
             phone=row.get("phone"),
@@ -216,6 +224,11 @@ async def _seed_users(
             username=row.get("username"),
             date_of_birth=_parse_date(row.get("date_of_birth")),
             photo_url=row.get("photo_url"),
+            bio=row.get("bio"),
+            display_name_changes_count=row.get("display_name_changes_count", 0),
+            display_name_updated_at=_parse_dt(row.get("display_name_updated_at")),
+            bio_updated_at=_parse_dt(row.get("bio_updated_at")),
+            photo_updated_at=_parse_dt(row.get("photo_updated_at")),
             is_admin=row.get("is_admin", False),
             role=row.get("role", "citizen"),
             is_verified=row.get("is_verified", True),
@@ -225,6 +238,38 @@ async def _seed_users(
         )
 
     _dedup(session, rows, existing, key, factory)
+    await session.commit()
+
+
+async def _seed_otp_codes(session: AsyncSession, users: list[dict[str, Any]]) -> None:
+    """Pre-seed active, valid OTP codes (000000) for every user so any account is immediately usable."""
+    code = "000000"
+    code_hash = hash_secret(code)
+    far_future = datetime(2035, 1, 1, 0, 0, 0)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    for u in users:
+        phone = u.get("phone")
+        email = u.get("email")
+        if phone:
+            session.add(
+                OtpCode(
+                    phone=phone,
+                    code_hash=code_hash,
+                    expires_at=far_future,
+                    failed_attempts=0,
+                    created_at=now,
+                )
+            )
+        if email:
+            session.add(
+                OtpCode(
+                    email=email,
+                    code_hash=code_hash,
+                    expires_at=far_future,
+                    failed_attempts=0,
+                    created_at=now,
+                )
+            )
     await session.commit()
 
 
@@ -257,6 +302,7 @@ async def _seed_media(
     def factory(row: dict[str, Any]) -> Media:
         return Media(
             id=row["id"],
+            issue_id=row.get("issue_id"),
             user_id=str(row["user_id"]) if row.get("user_id") is not None else None,
             url=row["url"],
             thumbnail_url=row.get("thumbnail_url", row["url"]),
@@ -284,12 +330,26 @@ async def _seed_issues(
         lat = float(row["latitude"])
         lng = float(row["longitude"])
         raw_urls = row.get("media_urls") or []
+        rep_id_raw = row.get("assigned_representative_id")
+        assigned_rep_id = str(rep_id_raw) if rep_id_raw is not None else None
+        if not assigned_rep_id:
+            ward_str = row.get("ward", "")
+            if "Ward 45" in ward_str:
+                assigned_rep_id = "1"
+            elif "Ward 18" in ward_str:
+                assigned_rep_id = "2"
+
+        status = row.get("status", "unacknowledged")
+        default_confirmations = 3 if status == "resolved" else 0
+        confirmations_count = int(row.get("confirmations_count", default_confirmations))
+        disputes_count = int(row.get("disputes_count", 0))
+
         return Issue(
             id=row["id"],
             title=row["title"],
             description=row["description"],
             category=row["category"],
-            status=row["status"],
+            status=status,
             latitude=lat,
             longitude=lng,
             geohash=encode_geohash(lat, lng),
@@ -309,8 +369,10 @@ async def _seed_issues(
             escalated_at=_parse_dt(row.get("escalated_at")),
             resolution_proof=row.get("resolution_proof"),
             resolution_notes=row.get("resolution_notes"),
+            confirmations_count=confirmations_count,
+            disputes_count=disputes_count,
             quorum_expires_at=_parse_dt(row.get("quorum_expires_at")),
-            assigned_representative_id=row.get("assigned_representative_id"),
+            assigned_representative_id=assigned_rep_id,
             resolved_by=row.get("resolved_by"),
             resolution_type=row.get("resolution_type"),
         )
@@ -535,6 +597,59 @@ async def _seed_wins_for_resolved_issues(session: AsyncSession) -> None:
     await session.commit()
 
 
+async def _seed_notices(
+    session: AsyncSession, rows: list[dict[str, Any]], existing: set[Any]
+) -> None:
+    def key(row: dict[str, Any]) -> Any:
+        return row["id"]
+
+    def factory(row: dict[str, Any]) -> Notice:
+        row = apply_seed_defaults_with_reminders(Notice, row, "notices.json")
+        lat = float(row["latitude"])
+        lng = float(row["longitude"])
+        return Notice(
+            id=row["id"],
+            title=row["title"],
+            description=row["description"],
+            official_header=row.get("official_header", "Official Notice"),
+            valid_until=_parse_dt(row.get("valid_until")),
+            ward=row.get("ward", "Ward 45, Urban Central"),
+            latitude=lat,
+            longitude=lng,
+            geohash=encode_geohash(lat, lng),
+            created_at=_parse_dt(row.get("created_at")),
+        )
+
+    _dedup(session, rows, existing, key, factory)
+    await session.commit()
+
+
+async def _seed_local_talk(
+    session: AsyncSession, rows: list[dict[str, Any]], existing: set[Any]
+) -> None:
+    def key(row: dict[str, Any]) -> Any:
+        return row["id"]
+
+    def factory(row: dict[str, Any]) -> LocalTalkPost:
+        row = apply_seed_defaults_with_reminders(LocalTalkPost, row, "local_talk.json")
+        return LocalTalkPost(
+            id=row["id"],
+            ward_slug=row["ward_slug"],
+            author_id=row["author_id"],
+            author_name=row.get("author_name", "Local Citizen"),
+            title=row["title"],
+            body=row["body"],
+            topic=row.get("topic", "General"),
+            replies_count=row.get("replies_count", 0),
+            latitude=row.get("latitude"),
+            longitude=row.get("longitude"),
+            created_at=_parse_dt(row.get("created_at")),
+        )
+
+    _dedup(session, rows, existing, key, factory)
+    await session.commit()
+
+
 async def _reconcile_counters(session: AsyncSession) -> None:
     """Make issues.flag_count/upvotes_count/comments_count and quorum tallies
     match the actual child rows, so the database is consistent with the API."""
@@ -579,6 +694,7 @@ async def _report(session: AsyncSession) -> None:
 
     counts = {
         "users": await count(User, User.id),
+        "otp_codes": await count(OtpCode, OtpCode.id),
         "wards": await count(Ward, Ward.id),
         "media": await count(Media, Media.id),
         "issues": await count(Issue, Issue.id),
@@ -593,6 +709,8 @@ async def _report(session: AsyncSession) -> None:
         "official_responses": await count(OfficialResponse, OfficialResponse.id),
         "quorum_votes": await count(QuorumVote, QuorumVote.id),
         "wins": await count(Win, Win.id),
+        "notices": await count(Notice, Notice.id),
+        "local_talk_posts": await count(LocalTalkPost, LocalTalkPost.id),
     }
     print("Seeded database summary:")
     for name, total in counts.items():
@@ -608,6 +726,9 @@ async def seed_database(
     settings = settings or Settings()
 
     if clear:
+        for tbl in _TABLES:
+            await session.execute(delete(tbl))
+        await session.commit()
         existing: dict[str, set[Any]] = {}
     else:
         existing = {
@@ -630,6 +751,8 @@ async def seed_database(
             "badges": await _keys(session, UserBadge.user_id, UserBadge.badge_id),
             "official_responses": await _keys(session, OfficialResponse.id),
             "quorum_votes": await _keys(session, QuorumVote.issue_id, QuorumVote.user_id),
+            "notices": await _keys(session, Notice.id),
+            "local_talk": await _keys(session, LocalTalkPost.id),
         }
 
     # Sync demo media and video files to upload directories
@@ -639,39 +762,43 @@ async def seed_database(
     secret = settings.jwt_secret
 
     await _seed_users(session, data["users"], existing.get("users", set()))
+    await _seed_otp_codes(session, data["users"])
     await _seed_wards(session, data["wards"], existing.get("wards", set()))
-    await _seed_media(session, data["media"], existing.get("media", set()))
     await _seed_issues(session, data["issues"], existing.get("issues", set()))
+    await _seed_media(session, data["media"], existing.get("media", set()))
     await _seed_representatives(
         session, data["representatives"], existing.get("representatives", set())
     )
     await _seed_comments(session, data["comments"], existing.get("comments", set()), secret)
     await _seed_upvotes(session, data["upvotes"], existing.get("upvotes", set()))
-    await _seed_notifications(
-        session, data["notifications"], existing.get("notifications", set())
-    )
+    await _seed_notifications(session, data["notifications"], existing.get("notifications", set()))
     await _seed_flags(session, data["flags"], existing.get("flags", set()), secret)
     await _seed_moderation_audits(
         session, data["moderation_audits"], existing.get("moderation_audits", set())
     )
-    await _seed_gamification(
-        session, data["gamification"], existing.get("gamification", set())
-    )
-    await _seed_gamification_badges(
-        session, data["gamification"], existing.get("badges", set())
-    )
+    await _seed_gamification(session, data["gamification"], existing.get("gamification", set()))
+    await _seed_gamification_badges(session, data["gamification"], existing.get("badges", set()))
     await _seed_official_responses(
         session, data["official_responses"], existing.get("official_responses", set())
     )
-    await _seed_quorum_votes(
-        session, data["quorum_votes"], existing.get("quorum_votes", set())
-    )
-    await _seed_wins_for_resolved_issues(session)
-
+    await _seed_quorum_votes(session, data["quorum_votes"], existing.get("quorum_votes", set()))
+    await _seed_notices(session, data.get("notices", []), existing.get("notices", set()))
+    await _seed_local_talk(session, data.get("local_talk", []), existing.get("local_talk", set()))
     await _reconcile_counters(session)
+    await _seed_wins_for_resolved_issues(session)
 
 
 async def _main(args: argparse.Namespace) -> None:
+    if getattr(args, "validate_schema", False):
+        report = inspect_schema_drift(_REPO_ROOT / "seed" / "data")
+        print("=== Seed Schema Drift Report ===")
+        print(f"Total models inspected: {report['total_models']}")
+        print(f"Unseeded models: {report['unseeded_models']}")
+        print(f"Missing fields: {report['missing_fields']}")
+        print(f"Extra fields: {report['extra_fields']}")
+        print(f"Schema status: {'SYNCED' if report['synced'] else 'DRIFT DETECTED'}")
+        return
+
     settings = Settings(database_url=args.db) if args.db else Settings()
     db = Database(settings.database_url)
     try:
@@ -700,6 +827,11 @@ def main() -> None:
         help="Idempotent: skip records whose key already exists.",
     )
     parser.add_argument("--db", default=None, help="Override database URL.")
+    parser.add_argument(
+        "--validate-schema",
+        action="store_true",
+        help="Inspect SQLAlchemy models against seed data and report any drift or missing fields.",
+    )
     args = parser.parse_args()
     asyncio.run(_main(args))
 

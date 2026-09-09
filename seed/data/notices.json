@@ -1,0 +1,35 @@
+[
+  {
+    "id": 1,
+    "title": "Scheduled 12-Hour Water Supply Cutoff for Pipeline Interconnection",
+    "description": "Due to replacement of 1200mm header main pipeline, water supply will remain suspended in Chakala, Marol, and MIDC from 8 AM to 8 PM on Friday. Citizens are requested to store adequate water.",
+    "official_header": "BMC Hydraulic Department Notice",
+    "valid_until": "2026-08-25T20:00:00",
+    "ward": "Ward 45, Urban Central",
+    "latitude": 19.1136,
+    "longitude": 72.8697,
+    "created_at": "2026-08-10T10:00:00"
+  },
+  {
+    "id": 2,
+    "title": "Monsoon Pre-Desilting and Road Pothole Special Task Force",
+    "description": "Quick-response teams equipped with cold asphalt mix and suction machines are deployed 24/7 across Ward 18. Emergency civic control room contact: 022-26422311.",
+    "official_header": "H/West Ward Municipal Office",
+    "valid_until": "2026-09-01T20:00:00",
+    "ward": "Ward 18, Coastal West",
+    "latitude": 19.055,
+    "longitude": 72.83,
+    "created_at": "2026-08-10T10:30:00"
+  },
+  {
+    "id": 3,
+    "title": "Special Dry Waste Segregation & E-Waste Collection Drive This Weekend",
+    "description": "Citizens can hand over old electronic appliances, cardboard and plastic waste at Shivaji Park gate 3 on Saturday and Sunday from 9 AM to 5 PM.",
+    "official_header": "Solid Waste Management Cell",
+    "valid_until": "2026-08-30T18:00:00",
+    "ward": "Ward 182, Dadar & Shivaji Park",
+    "latitude": 19.025,
+    "longitude": 72.84,
+    "created_at": "2026-08-10T11:00:00"
+  }
+]

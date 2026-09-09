@@ -231,9 +231,7 @@ async def _seed_ward(
 
 
 @pytest.mark.asyncio
-async def test_be_acc_01_me_extended_metrics(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_acc_01_me_extended_metrics(app: typing.Any, client: httpx.AsyncClient) -> None:
     """GET /api/v1/representatives/me (rep auth) returns the extended metrics.
 
     Four ward issues (unacknowledged / acknowledged / in_progress / resolved)
@@ -287,9 +285,7 @@ async def test_be_acc_01_me_extended_metrics(
 
 
 @pytest.mark.asyncio
-async def test_be_acc_02_by_user_public_metrics(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_acc_02_by_user_public_metrics(app: typing.Any, client: httpx.AsyncClient) -> None:
     """GET /api/v1/representatives/by-user/{user_id} works WITHOUT auth and
     returns the same metrics plus the user_id."""
     rep_headers, user_id, rep_id = await _setup_representative(
@@ -467,9 +463,7 @@ async def test_be_acc_06_empty_ward_no_division_by_zero(
 
 
 @pytest.mark.asyncio
-async def test_be_acc_07_no_resolved_status(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_acc_07_no_resolved_status(app: typing.Any, client: httpx.AsyncClient) -> None:
     """No issue has status resolved (even with responses): resolved_ward_issues
     must be 0 while other buckets still count."""
     rep_headers, _, rep_id = await _setup_representative(
@@ -631,9 +625,7 @@ async def test_be_acc_11_ward_detail_assigned_rep_metrics(
 ) -> None:
     """GET /api/v1/wards/{slug}: assigned_representative carries id, user_id,
     ward and every extended metric field."""
-    await _seed_ward(
-        app, slug="ward-45-urban-central", name="Ward 45, Urban Central", code="W-45"
-    )
+    await _seed_ward(app, slug="ward-45-urban-central", name="Ward 45, Urban Central", code="W-45")
     rep_headers, user_id, rep_id = await _setup_representative(
         app, client, phone="+919876543112", ward="Ward 45, Urban Central"
     )

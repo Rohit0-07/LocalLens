@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../compose/domain/near_duplicate_candidate.dart';
 import '../domain/feed_item.dart';
@@ -198,13 +200,47 @@ class FeedApi implements FeedRepository {
   @override
   Future<List<Issue>> fetchUserIssues({int? userId, String? status}) async {
     if (userId != null) {
-      final profile = await _client.getJson('/users/$userId');
-      final items =
-          (profile as Map<dynamic, dynamic>)['public_issues'] as List<dynamic>?;
-      if (items == null) return const [];
-      return items
-          .map((item) => Issue.fromJson(item as Map<String, Object?>))
-          .toList(growable: false);
+      try {
+        final profile = await _client.getJson('/users/$userId');
+        final items =
+            (profile as Map<dynamic, dynamic>)['public_issues'] as List<dynamic>?;
+        if (items != null && items.isNotEmpty) {
+          final parsed = <Issue>[];
+          for (final raw in items) {
+            try {
+              if (raw is Map) {
+                parsed.add(Issue.fromJson(Map<String, dynamic>.from(raw)));
+              }
+            } catch (e) {
+              debugPrint('Error parsing user issue: $e');
+            }
+          }
+          if (parsed.isNotEmpty) return parsed;
+        }
+      } catch (e) {
+        debugPrint('fetchUserIssues /users/$userId error: $e');
+      }
+
+      // Fallback to /users/$userId/issues endpoint
+      try {
+        final data = await _client.getJson('/users/$userId/issues');
+        if (data is List) {
+          final parsed = <Issue>[];
+          for (final raw in data) {
+            try {
+              if (raw is Map) {
+                parsed.add(Issue.fromJson(Map<String, dynamic>.from(raw)));
+              }
+            } catch (e) {
+              debugPrint('Error parsing fallback user issue: $e');
+            }
+          }
+          return parsed;
+        }
+      } catch (e) {
+        debugPrint('fetchUserIssues fallback error: $e');
+      }
+      return const [];
     }
 
     final query = <String, dynamic>{};
@@ -212,9 +248,17 @@ class FeedApi implements FeedRepository {
     final data =
         await _client.getJson('/auth/me/issues', query: query.isNotEmpty ? query : null);
     final items = data as List<dynamic>;
-    return items
-        .map((item) => Issue.fromJson(item as Map<String, Object?>))
-        .toList(growable: false);
+    final parsed = <Issue>[];
+    for (final raw in items) {
+      try {
+        if (raw is Map) {
+          parsed.add(Issue.fromJson(Map<String, dynamic>.from(raw)));
+        }
+      } catch (e) {
+        debugPrint('Error parsing auth/me issue: $e');
+      }
+    }
+    return parsed;
   }
 
   @override

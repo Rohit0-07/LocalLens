@@ -20,14 +20,18 @@ async def _create_issue(client: httpx.AsyncClient, headers: dict[str, str]) -> d
     return resp.json()
 
 
-async def test_upvote_unique_constraint_at_db_level(app, client: httpx.AsyncClient, auth_headers: dict[str, str]) -> None:
+async def test_upvote_unique_constraint_at_db_level(
+    app, client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
     """DB enforces UniqueConstraint(issue_id, user_id) on upvotes — raw duplicate insert raises IntegrityError."""
     issue = await _create_issue(client, auth_headers)
     issue_id = issue["id"]
 
     # create voter via OTP flow and get user_id from token response
     await client.post("/api/v1/auth/otp/request", json={"phone": "+919876509991"})
-    ver = await client.post("/api/v1/auth/otp/verify", json={"phone": "+919876509991", "code": "000000"})
+    ver = await client.post(
+        "/api/v1/auth/otp/verify", json={"phone": "+919876509991", "code": "000000"}
+    )
     voter_id = ver.json()["user_id"]
 
     from app.features.issues.models import Upvote
@@ -42,7 +46,9 @@ async def test_upvote_unique_constraint_at_db_level(app, client: httpx.AsyncClie
         await session.rollback()
 
 
-async def test_quorum_vote_unique_constraint_at_db_level(app, client: httpx.AsyncClient, auth_headers: dict[str, str]) -> None:
+async def test_quorum_vote_unique_constraint_at_db_level(
+    app, client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
     """DB enforces UniqueConstraint(issue_id, user_id) on quorum_votes."""
     issue = await _create_issue(client, auth_headers)
     issue_id = issue["id"]
@@ -56,7 +62,9 @@ async def test_quorum_vote_unique_constraint_at_db_level(app, client: httpx.Asyn
     )
 
     await client.post("/api/v1/auth/otp/request", json={"phone": "+919876509992"})
-    ver = await client.post("/api/v1/auth/otp/verify", json={"phone": "+919876509992", "code": "000000"})
+    ver = await client.post(
+        "/api/v1/auth/otp/verify", json={"phone": "+919876509992", "code": "000000"}
+    )
     voter_id = ver.json()["user_id"]
 
     from app.features.issues.models import QuorumVote

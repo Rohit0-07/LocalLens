@@ -1,0 +1,80 @@
+[
+  {
+    "id": 1,
+    "ward_slug": "ward-45-urban-central",
+    "author_id": 3,
+    "author_name": "Asha Deshmukh",
+    "title": "Anyone else noticing low water pressure near Chakala metro?",
+    "body": "For the past two mornings tap water pressure is very weak on the 3rd floor. Has the society booster pump failed or is it an issue from the BMC main pipeline?",
+    "topic": "Water Supply",
+    "replies_count": 4,
+    "latitude": 19.1141,
+    "longitude": 72.8702,
+    "created_at": "2026-08-10T09:00:00"
+  },
+  {
+    "id": 2,
+    "ward_slug": "ward-45-urban-central",
+    "author_id": 4,
+    "author_name": "Vikram Patil",
+    "title": "MIDC Central Road resurfacing work started today",
+    "body": "Spotted road rollers and asphalt mixers near Solitaire Corporate Park. Expect diversions on the Kurla road route during evening rush.",
+    "topic": "Roads & Traffic",
+    "replies_count": 2,
+    "latitude": 19.113,
+    "longitude": 72.869,
+    "created_at": "2026-08-11T10:30:00"
+  },
+  {
+    "id": 3,
+    "ward_slug": "ward-18-coastal-west",
+    "author_id": 8,
+    "author_name": "Priya Nair",
+    "title": "Tree plantation drive near Carter Road this Saturday morning",
+    "body": "Resident volunteers are gathering at 7:30 AM opposite Joggers Park to plant native flowering saplings. All neighbors and children welcome to join!",
+    "topic": "Environment",
+    "replies_count": 7,
+    "latitude": 19.056,
+    "longitude": 72.831,
+    "created_at": "2026-08-10T11:15:00"
+  },
+  {
+    "id": 4,
+    "ward_slug": "ward-45-urban-central",
+    "author_id": 5,
+    "author_name": "Farah Ansari",
+    "title": "Scheduled power maintenance this Thursday in Sector 3 & 4?",
+    "body": "Received an SMS from Adani Electricity about a planned outage between 11 AM and 3 PM for feeder transformer upgrades. Can anyone confirm if Wing C is affected?",
+    "topic": "Power & Electricity",
+    "replies_count": 3,
+    "latitude": 19.115,
+    "longitude": 72.871,
+    "created_at": "2026-08-12T14:00:00"
+  },
+  {
+    "id": 5,
+    "ward_slug": "ward-18-coastal-west",
+    "author_id": 8,
+    "author_name": "Priya Nair",
+    "title": "Lost friendly Beagle near Joggers Park entrance",
+    "body": "Our 2-year-old Beagle 'Leo' slipped his leash near the park cafe around 8 AM. Wearing a red collar with tag. Please call or reply if spotted!",
+    "topic": "Lost & Found",
+    "replies_count": 4,
+    "latitude": 19.058,
+    "longitude": 72.829,
+    "created_at": "2026-08-12T08:30:00"
+  },
+  {
+    "id": 6,
+    "ward_slug": "ward-45-urban-central",
+    "author_id": 6,
+    "author_name": "Rahul Kadam",
+    "title": "Weekend community composting workshop at Ward Center",
+    "body": "BMC K-East ward office is hosting a wet-waste composting workshop this Sunday at 10 AM. Free starter composting kits distributed to resident societies.",
+    "topic": "Civic Events",
+    "replies_count": 3,
+    "latitude": 19.112,
+    "longitude": 72.868,
+    "created_at": "2026-08-13T16:00:00"
+  }
+]

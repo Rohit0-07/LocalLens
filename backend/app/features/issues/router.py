@@ -92,8 +92,7 @@ async def get_near_duplicates(
 @router.post("/evaluate-escalations", status_code=status.HTTP_200_OK)
 async def trigger_escalation_evaluation(session: SessionDep, user: CurrentUser) -> dict[str, int]:
     if not (
-        getattr(user, "is_admin", False)
-        or getattr(user, "role", "") in ("admin", "moderator")
+        getattr(user, "is_admin", False) or getattr(user, "role", "") in ("admin", "moderator")
     ):
         raise AppError(
             status_code=403,
@@ -184,13 +183,12 @@ async def delete_issue_endpoint(
     issue = await session.get(Issue, issue_id)
     if issue is None or getattr(issue, "is_hidden", False):
         raise HTTPException(status_code=404, detail="Issue not found")
-    is_moderator = getattr(user, "is_admin", False) or getattr(
-        user, "role", ""
-    ) in ("admin", "moderator")
+    is_moderator = getattr(user, "is_admin", False) or getattr(user, "role", "") in (
+        "admin",
+        "moderator",
+    )
     if issue.reporter_id != user.id and not is_moderator:
-        raise AppError(
-            "Not authorized to delete this issue", status_code=403, code="forbidden"
-        )
+        raise AppError("Not authorized to delete this issue", status_code=403, code="forbidden")
     await service.delete_issue(session, issue_id, issue.reporter_id or user.id)
     return {"success": True}
 
@@ -292,8 +290,7 @@ async def check_quorum_status(
     issue_id: int, session: SessionDep, settings: SettingsDep, user: CurrentUser
 ) -> IssueOut:
     if not (
-        getattr(user, "is_admin", False)
-        or getattr(user, "role", "") in ("admin", "moderator")
+        getattr(user, "is_admin", False) or getattr(user, "role", "") in ("admin", "moderator")
     ):
         raise AppError(
             status_code=403,
@@ -320,6 +317,7 @@ async def upvote_issue(
         user_id=user.id,
         latitude=payload.latitude,
         longitude=payload.longitude,
+        is_admin=bool(user.is_admin or user.role == "admin"),
     )
     return service.to_issue_out(
         issue,
@@ -337,7 +335,9 @@ async def remove_upvote_issue(
     settings: SettingsDep,
 ) -> IssueOut:
     if getattr(user, "is_guest", False):
-        raise AppError("Sign in required to remove upvote", status_code=403, code="guest_restricted")
+        raise AppError(
+            "Sign in required to remove upvote", status_code=403, code="guest_restricted"
+        )
     issue = await service.remove_upvote_issue(
         session,
         issue_id=issue_id,

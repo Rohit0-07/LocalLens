@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.fields import UTCDateTime
@@ -70,6 +69,7 @@ class OfficialResponseOut(BaseModel):
     id: str
     issue_id: int
     representative_id: str
+    user_id: int | None = None
     official_name: str
     title: str
     ward: str

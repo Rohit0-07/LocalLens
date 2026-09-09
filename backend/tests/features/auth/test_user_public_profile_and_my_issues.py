@@ -110,7 +110,9 @@ async def test_my_issues_status_filter(client: httpx.AsyncClient, auth_headers: 
     issue_id = issue_res.json()["id"]
 
     # Filter unacknowledged
-    resp_unack = await client.get("/api/v1/auth/me/issues?status=unacknowledged", headers=auth_headers)
+    resp_unack = await client.get(
+        "/api/v1/auth/me/issues?status=unacknowledged", headers=auth_headers
+    )
     assert resp_unack.status_code == 200
     assert any(i["id"] == issue_id for i in resp_unack.json())
 
@@ -158,9 +160,7 @@ async def test_my_issues_pagination_limit_offset(
     assert p1_ids.isdisjoint(p2_ids)
 
 
-async def test_my_issues_has_upvoted_state(
-    client: httpx.AsyncClient, auth_headers: dict[str, str]
-):
+async def test_my_issues_has_upvoted_state(client: httpx.AsyncClient, auth_headers: dict[str, str]):
     """GET /api/v1/auth/me/issues accurately returns has_upvoted flag for reported issues."""
     create_res = await client.post(
         "/api/v1/issues",

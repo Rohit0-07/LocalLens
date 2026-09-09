@@ -10,6 +10,7 @@ from app.features.gamification.router import router as gamification_router
 from app.features.geo.router import router as geo_router
 from app.features.issues.router import admin_router, wins_router
 from app.features.issues.router import router as issues_router
+from app.features.issues.schemas import IssueOut
 from app.features.notifications.router import router as notifications_router
 from app.features.representatives.router import router as representatives_router
 from app.features.search.router import router as search_router
@@ -29,6 +30,20 @@ async def get_user_profile_alias(
         user_id=user_id,
         secret=settings.jwt_secret,
     )
+
+
+@users_router.get("/{user_id}/issues", response_model=list[IssueOut])
+async def get_user_issues_endpoint(
+    user_id: int,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> list[IssueOut]:
+    profile = await auth_service.get_public_user_profile(
+        session,
+        user_id=user_id,
+        secret=settings.jwt_secret,
+    )
+    return profile.public_issues
 
 
 api_router = APIRouter(prefix="/api/v1")

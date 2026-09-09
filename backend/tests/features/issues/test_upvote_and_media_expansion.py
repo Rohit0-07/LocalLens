@@ -1,10 +1,13 @@
 import httpx
 import pytest
+from sqlalchemy import text
 
 pytestmark = pytest.mark.asyncio
 
 
-async def test_create_issue_with_media_urls(client: httpx.AsyncClient, auth_headers: dict[str, str]):
+async def test_create_issue_with_media_urls(
+    client: httpx.AsyncClient, auth_headers: dict[str, str]
+):
     """Creating an issue with a list of media_urls persists and returns media_urls in IssueOut."""
     media_list = [
         "https://res.cloudinary.com/demo/image/upload/img1.jpg",
@@ -202,7 +205,10 @@ async def test_upvote_post_and_delete_toggle_cycle(
         headers=voter_2,
     )
     assert unvote_again.status_code == 400
-    assert unvote_again.json().get("code") == "not_upvoted" or unvote_again.json().get("detail") == "not_upvoted"
+    assert (
+        unvote_again.json().get("code") == "not_upvoted"
+        or unvote_again.json().get("detail") == "not_upvoted"
+    )
 
 
 async def test_guest_upvote_and_unvote_restrictions(
@@ -242,3 +248,63 @@ async def test_guest_upvote_and_unvote_restrictions(
     )
     assert del_resp.status_code == 403
     assert del_resp.json().get("code") == "guest_restricted"
+
+
+async def test_admin_upvote_bypasses_proximity_check_whereas_citizen_gets_out_of_radius(
+    app, client: httpx.AsyncClient, auth_headers: dict[str, str], create_user_headers
+) -> None:
+    """Admin users bypass the 5km proximity check on upvotes; normal citizens get 400 out_of_radius."""
+    # Create an issue at Mumbai coordinates (19.1136, 72.8697)
+    issue_res = await client.post(
+        "/api/v1/issues",
+        json={
+            "title": "Main Street Pothole",
+            "description": "Large pothole in the center lane",
+            "category": "road",
+            "latitude": 19.1136,
+            "longitude": 72.8697,
+            "is_anonymous": False,
+        },
+        headers=auth_headers,
+    )
+    assert issue_res.status_code == 201
+    issue_id = issue_res.json()["id"]
+
+    # Coordinates far away (> 500 km away, e.g., Bangalore 12.9716, 77.5946)
+    far_lat = 12.9716
+    far_lng = 77.5946
+
+    # Normal citizen voter attempts to upvote from far away -> gets 400 out_of_radius
+    citizen_headers = await create_user_headers("+919876540010")
+    citizen_upvote_resp = await client.post(
+        f"/api/v1/issues/{issue_id}/upvote",
+        json={"latitude": far_lat, "longitude": far_lng},
+        headers=citizen_headers,
+    )
+    assert citizen_upvote_resp.status_code == 400
+    cit_err = citizen_upvote_resp.json()
+    assert (
+        cit_err.get("code") == "out_of_radius"
+        or cit_err.get("detail") == "Must be within 5 km to upvote"
+    )
+
+    # Create admin voter
+    admin_phone = "+919876540011"
+    admin_headers = await create_user_headers(admin_phone)
+    async with app.state.database.session_factory() as session:
+        await session.execute(
+            text("UPDATE users SET is_admin = 1, role = 'admin' WHERE phone = :phone"),
+            {"phone": admin_phone},
+        )
+        await session.commit()
+
+    # Admin attempts upvote from the exact same far-away location -> succeeds
+    admin_upvote_resp = await client.post(
+        f"/api/v1/issues/{issue_id}/upvote",
+        json={"latitude": far_lat, "longitude": far_lng},
+        headers=admin_headers,
+    )
+    assert admin_upvote_resp.status_code == 200, admin_upvote_resp.text
+    admin_data = admin_upvote_resp.json()
+    assert admin_data["has_upvoted"] is True
+    assert admin_data["upvotes_count"] == 1

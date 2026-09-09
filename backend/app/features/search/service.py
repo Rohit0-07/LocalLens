@@ -41,9 +41,7 @@ def parse_iso_datetime(value: str) -> datetime:
 _GEO_OVERFETCH_FACTOR = 6
 
 
-async def _ward_labels(
-    session: AsyncSession, ward: str
-) -> tuple[list[str], list[str]]:
+async def _ward_labels(session: AsyncSession, ward: str) -> tuple[list[str], list[str]]:
     """Stored ward labels matching [ward] under the historical contract.
     Returns (exact_labels, contained_labels):
 
@@ -57,10 +55,7 @@ async def _ward_labels(
     matched = [
         label
         for label in labels
-        if label
-        and (
-            _alnum(label) == normalized_ward or normalized_ward in _alnum(label)
-        )
+        if label and (_alnum(label) == normalized_ward or normalized_ward in _alnum(label))
     ]
     contained: list[str] = []
     ward_row = await session.scalar(
@@ -155,8 +150,7 @@ async def search_issues(
         if labels:
             conditions.append(Issue.ward.in_(labels))
         conditions.extend(
-            Issue.ward.ilike(f"%{_escape_like(label)}%", escape="\\")
-            for label in contained_labels
+            Issue.ward.ilike(f"%{_escape_like(label)}%", escape="\\") for label in contained_labels
         )
         statement = statement.where(or_(*conditions))
     if created_after is not None:

@@ -13,7 +13,10 @@ import httpx
 
 
 async def _create_issue(
-    client: httpx.AsyncClient, headers: dict[str, str], *, title: str = "Deep pothole at main junction"
+    client: httpx.AsyncClient,
+    headers: dict[str, str],
+    *,
+    title: str = "Deep pothole at main junction",
 ) -> dict:
     payload = {
         "title": title,
@@ -82,9 +85,7 @@ async def test_owner_delete_soft_removes_issue_from_listings(
     assert all(i["id"] != issue_id for i in public_after.json()["public_issues"])
 
 
-async def test_deleting_twice_returns_404(
-    client: httpx.AsyncClient, create_user_headers
-) -> None:
+async def test_deleting_twice_returns_404(client: httpx.AsyncClient, create_user_headers) -> None:
     owner = await create_user_headers("+919876543210")
     issue = await _create_issue(client, owner)
 
@@ -95,9 +96,7 @@ async def test_deleting_twice_returns_404(
     assert second.status_code == 404
 
 
-async def test_guest_cannot_delete_issue(
-    client: httpx.AsyncClient, create_user_headers
-) -> None:
+async def test_guest_cannot_delete_issue(client: httpx.AsyncClient, create_user_headers) -> None:
     owner = await create_user_headers("+919876543210")
     issue = await _create_issue(client, owner)
 

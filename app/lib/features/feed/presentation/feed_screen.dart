@@ -253,93 +253,96 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ),
     );
 
+    final topPadding = MediaQuery.of(context).padding.top + 138;
+
     return Scaffold(
-      body: Column(
+      body: Stack(
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 550),
-            curve: Curves.easeInOutCubic,
-            height: _showHeader ? null : 0,
-            child: ClipRect(
-              child: AnimatedSlide(
-                key: const Key('feedHeader'),
-                duration: const Duration(milliseconds: 550),
-                curve: Curves.easeInOutCubic,
-                offset: _showHeader ? Offset.zero : const Offset(0, -1.0),
-                child: header,
+          NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: feedAsync.when(
+              loading: () => Padding(
+                padding: EdgeInsets.fromLTRB(16, topPadding, 16, 16),
+                child: const FeedSkeletonList(key: Key('feedSkeleton'), itemCount: 4),
               ),
+              error: (error, _) => Padding(
+                padding: EdgeInsets.fromLTRB(16, topPadding, 16, 16),
+                child: FeedEmptyState(
+                  icon: Icons.cloud_off_outlined,
+                  title: 'Unavailable',
+                  message: 'Feed unavailable',
+                  actionLabel: 'Retry',
+                  onAction: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
+                ),
+              ),
+              data: (items) => items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(16, topPadding, 16, 16),
+                      children: [
+                        FeedEmptyState(
+                          key: const Key('feedEmptyState'),
+                          icon: Icons.check_circle_outline,
+                          title: context.tr('feed_empty_title'),
+                          message: context.tr('feed_empty_msg'),
+                        ),
+                      ],
+                    )
+                  : RefreshIndicator(
+                      color: AppColors.brand,
+                      edgeOffset: topPadding,
+                      onRefresh: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(16, topPadding + 8, 16, 24),
+                        itemCount: items.length + 1,
+                        separatorBuilder: (_, _) => const SizedBox(height: 16),
+                        itemBuilder: (context, index) {
+                          if (index == items.length) {
+                            return _buildEndOfFeedWidget(context);
+                          }
+                          final item = items[index];
+                          switch (item.itemType) {
+                            case FeedItemType.win:
+                              if (item.win != null) {
+                                return WinCard(win: item.win!);
+                              }
+                              break;
+                            case FeedItemType.notice:
+                              if (item.notice != null) {
+                                return NoticeCard(notice: item.notice!);
+                              }
+                              break;
+                            case FeedItemType.localTalk:
+                              if (item.localTalk != null) {
+                                return LocalTalkCard(post: item.localTalk!);
+                              }
+                              break;
+                            case FeedItemType.issue:
+                              if (item.issue != null) {
+                                return IssueCard(issue: item.issue!);
+                              }
+                              break;
+                          }
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                    ),
             ),
           ),
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: feedAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: FeedSkeletonList(key: Key('feedSkeleton'), itemCount: 4),
-                ),
-                error: (error, _) => Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: FeedEmptyState(
-                    icon: Icons.cloud_off_outlined,
-                    title: 'Unavailable',
-                    message: 'Feed unavailable',
-                    actionLabel: 'Retry',
-                    onAction: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
-                  ),
-                ),
-                data: (items) => items.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          FeedEmptyState(
-                            key: const Key('feedEmptyState'),
-                            icon: Icons.check_circle_outline,
-                            title: context.tr('feed_empty_title'),
-                            message: context.tr('feed_empty_msg'),
-                          ),
-                        ],
-                      )
-                    : RefreshIndicator(
-                        color: AppColors.brand,
-                        onRefresh: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                          itemCount: items.length + 1,
-                          separatorBuilder: (_, _) => const SizedBox(height: 16),
-                          itemBuilder: (context, index) {
-                            if (index == items.length) {
-                              return _buildEndOfFeedWidget(context);
-                            }
-                            final item = items[index];
-                            switch (item.itemType) {
-                              case FeedItemType.win:
-                                if (item.win != null) {
-                                  return WinCard(win: item.win!);
-                                }
-                                break;
-                              case FeedItemType.notice:
-                                if (item.notice != null) {
-                                  return NoticeCard(notice: item.notice!);
-                                }
-                                break;
-                              case FeedItemType.localTalk:
-                                if (item.localTalk != null) {
-                                  return LocalTalkCard(post: item.localTalk!);
-                                }
-                                break;
-                              case FeedItemType.issue:
-                                if (item.issue != null) {
-                                  return IssueCard(issue: item.issue!);
-                                }
-                                break;
-                            }
-                            return const SizedBox.shrink();
-                          },
-                        ),
-                      ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AnimatedSlide(
+              key: const Key('feedHeader'),
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeInOutCubic,
+              offset: _showHeader ? Offset.zero : const Offset(0, -1.0),
+              child: Material(
+                elevation: _showHeader ? 1 : 0,
+                color: theme.scaffoldBackgroundColor,
+                child: header,
               ),
             ),
           ),

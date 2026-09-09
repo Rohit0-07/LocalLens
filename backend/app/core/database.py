@@ -12,7 +12,9 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     sqlite3.register_adapter(datetime.datetime, lambda val: val.isoformat(sep=" "))
     sqlite3.register_adapter(datetime.date, lambda val: val.isoformat())
-    sqlite3.register_converter("timestamp", lambda val: datetime.datetime.fromisoformat(val.decode()))
+    sqlite3.register_converter(
+        "timestamp", lambda val: datetime.datetime.fromisoformat(val.decode())
+    )
 
 
 class Base(DeclarativeBase):

@@ -86,9 +86,7 @@ async def get_ward_issues(
     )
 
 
-@router.get(
-    "/representatives/by-user/{user_id}", response_model=PublicRepresentativeProfileOut
-)
+@router.get("/representatives/by-user/{user_id}", response_model=PublicRepresentativeProfileOut)
 async def get_public_rep_profile(
     user_id: int,
     request: Request,

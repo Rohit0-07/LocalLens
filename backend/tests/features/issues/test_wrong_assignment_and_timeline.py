@@ -136,12 +136,13 @@ async def test_issue_timeline_events(
 
     assert len(timeline["confirmations"]) == 1
     assert timeline["confirmations"][0]["vote"] == "confirm"
-    assert timeline["confirmations"][0]["reason"] == "Verified on my evening walk, light is working now"
+    assert (
+        timeline["confirmations"][0]["reason"]
+        == "Verified on my evening walk, light is working now"
+    )
 
 
-async def test_search_by_account_handle(
-    client: httpx.AsyncClient, create_user_headers
-) -> None:
+async def test_search_by_account_handle(client: httpx.AsyncClient, create_user_headers) -> None:
     u1_headers = await create_user_headers("+919876599002")
     # Update profile to set distinct username
     await client.patch(

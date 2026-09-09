@@ -99,6 +99,7 @@ async def test_multi_type_feed_filtering(
     talk_items = res_talk.json()
     assert len(talk_items) >= 1
     assert all(item["item_type"] == "local_talk" for item in talk_items)
+    assert all(item.get("author_id") is not None for item in talk_items)
 
     # 8. Test type=win
     res_win = await client.get(
@@ -208,6 +209,7 @@ async def test_local_talk_creation_and_profanity_filter(
     )
     assert talk_res.status_code == 200
     data = talk_res.json()
+    assert data.get("author_id") is not None
     assert "toxic" not in data["title"].lower()
     assert "abuse" not in data["title"].lower()
     assert "*****" in data["title"]

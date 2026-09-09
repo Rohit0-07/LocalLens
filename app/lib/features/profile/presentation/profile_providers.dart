@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' as dev;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config_provider.dart';
@@ -187,7 +188,13 @@ final publicProfileProvider =
   try {
     final raw = await feedRepo.fetchPublicUserProfile(userId);
     return PublicUserProfile.fromJson(raw);
-  } catch (_) {
+  } catch (e, st) {
+    dev.log(
+      '[publicProfileProvider] Failed to load profile for userId=$userId: $e',
+      error: e,
+      stackTrace: st,
+      name: 'LocalLens.Profile',
+    );
     return PublicUserProfile(
       userId: userId,
       displayName: 'Citizen #$userId',
@@ -241,7 +248,13 @@ final publicUserIssuesProvider =
 
   try {
     return await feedRepo.fetchUserIssues(userId: userId);
-  } catch (_) {
+  } catch (e, st) {
+    dev.log(
+      '[publicUserIssuesProvider] Failed to load issues for userId=$userId: $e',
+      error: e,
+      stackTrace: st,
+      name: 'LocalLens.Profile',
+    );
     return const [];
   }
 });

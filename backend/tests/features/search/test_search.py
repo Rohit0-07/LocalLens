@@ -117,9 +117,7 @@ async def test_ward_filter(client, create_user_headers, app):
     assert response.status_code == 200
     assert _titles(response) == []
 
-    response = await _search(
-        client, q="sewage", ward="ward-45-urban-central", headers=headers
-    )
+    response = await _search(client, q="sewage", ward="ward-45-urban-central", headers=headers)
     assert response.status_code == 200
     assert _titles(response) == ["Sewage overflow near temple"]
 
@@ -567,9 +565,7 @@ async def test_full_pages_with_hidden_interleaved(client, create_user_headers, a
     assert ids_page_1 + ids_page_2 == visible_newest_first[:4]
 
 
-async def test_full_pages_with_shielded_unresolved_interleaved(
-    client, create_user_headers
-):
+async def test_full_pages_with_shielded_unresolved_interleaved(client, create_user_headers):
     headers = await create_user_headers("+919000000031")
     for number in range(1, 7):
         await _create_issue(
@@ -630,9 +626,7 @@ async def test_radius_filter_applies_before_pagination(client, create_user_heade
     assert sorted(combined) == sorted(titles_in_circle)
 
 
-async def test_search_blob_matches_after_admin_reassign(
-    client, create_user_headers, app
-):
+async def test_search_blob_matches_after_admin_reassign(client, create_user_headers, app):
     headers = await create_user_headers("+919000000033")
     admin_headers = await create_user_headers("+919000000034")
     await _make_admin(app, "+919000000034")

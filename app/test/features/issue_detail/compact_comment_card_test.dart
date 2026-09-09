@@ -1,7 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:local_lens/features/auth/domain/session.dart';
+import 'package:local_lens/features/auth/presentation/auth_providers.dart';
 import 'package:local_lens/features/issue_detail/data/issue_detail_api.dart';
 import 'package:local_lens/features/issue_detail/presentation/widgets/comment_card.dart';
+
+class _TestSessionController extends SessionController {
+  _TestSessionController(this.session);
+  final Session? session;
+
+  @override
+  Session? build() => session;
+}
 
 void main() {
   group('Compact CommentCard Layout & Spacing Tests', () {
@@ -91,6 +103,61 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('This comment was posted anonymously.'), findsOneWidget);
+    });
+
+    testWidgets('Tapping non-anonymous comment author with userId navigates to profile', (tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWith(
+            () => _TestSessionController(
+              const Session(accessToken: 'token', userId: 1, isGuest: false),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final testRouter = GoRouter(
+        initialLocation: '/test',
+        routes: [
+          GoRoute(
+            path: '/test',
+            builder: (context, state) => Scaffold(
+              body: SingleChildScrollView(
+                child: CommentCard(
+                  comment: rootComment,
+                  onReply: (_) {},
+                  onDelete: (_) {},
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/users/:id',
+            builder: (context, state) => Scaffold(
+              body: Text('USER PROFILE ${state.pathParameters['id']}'),
+            ),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            routerConfig: testRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap on author with userId: 42
+      expect(find.byKey(const Key('commentAuthor_1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('commentAuthor_1')));
+      await tester.pumpAndSettle();
+
+      expect(testRouter.state.matchedLocation, '/users/42');
+      expect(find.text('USER PROFILE 42'), findsOneWidget);
     });
   });
 }

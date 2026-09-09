@@ -24,9 +24,11 @@ abstract final class RoutePaths {
   static const editProfile = '/edit-profile';
   static const publicProfile = '/users/:id';
 
+  static const localTalkDetail = '/talk/:id';
   static const onboarding = '/onboarding';
 
   static String issueDetailFor(int id) => '/issue/$id';
   static String wardDetailFor(String slug) => '/ward/$slug';
   static String publicProfileFor(int id) => '/users/$id';
+  static String localTalkDetailFor(int id) => '/talk/$id';
 }

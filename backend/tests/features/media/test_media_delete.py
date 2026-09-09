@@ -115,10 +115,7 @@ async def test_delete_guest_media_returns_403_guest_restricted(
     res = await client.delete(f"/api/v1/media/{data['id']}", headers=guest_headers)
     assert res.status_code == 403
     body = res.json()
-    assert (
-        body.get("code") == "guest_restricted"
-        or body.get("error_code") == "guest_restricted"
-    )
+    assert body.get("code") == "guest_restricted" or body.get("error_code") == "guest_restricted"
 
 
 async def test_delete_without_auth_returns_401(

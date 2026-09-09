@@ -25,6 +25,7 @@ import 'package:local_lens/features/ward/domain/ward_detail_out.dart';
 import 'package:local_lens/features/ward/domain/ward_list_response.dart';
 import 'package:local_lens/features/ward/domain/ward_representative_out.dart';
 import 'package:local_lens/features/ward/domain/ward_summary_out.dart';
+import 'package:local_lens/features/ward/presentation/screens/local_talk_detail_screen.dart';
 import 'package:local_lens/features/ward/presentation/screens/ward_detail_screen.dart';
 import 'package:local_lens/features/ward/presentation/ward_providers.dart';
 import 'package:local_lens/shared/widgets/shimmer_loading.dart';
@@ -465,7 +466,7 @@ void main() {
       expect(find.byType(WardDetailScreen), findsOneWidget);
     });
 
-    testWidgets('locallens://talk/45 redirects to /feed (Talk detail not built yet)', (tester) async {
+    testWidgets('locallens://talk/45 resolves to /talk/45 and opens LocalTalkDetailScreen', (tester) async {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -477,8 +478,8 @@ void main() {
       router.go('locallens://talk/45');
       await tester.pumpAndSettle();
 
-      expect(router.state.matchedLocation, '/feed');
-      expect(find.byType(FeedScreen), findsOneWidget);
+      expect(router.state.matchedLocation, '/talk/45');
+      expect(find.byType(LocalTalkDetailScreen), findsOneWidget);
     });
 
     testWidgets('locallens://rep/7 redirects to /feed (Representative detail not built yet)', (tester) async {

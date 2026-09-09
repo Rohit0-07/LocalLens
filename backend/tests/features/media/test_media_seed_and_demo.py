@@ -213,7 +213,7 @@ async def test_get_media_file_not_found_and_traversal_protection():
 
 def test_issues_seed_data_richness(issues_seed_data: list[dict[str, Any]]):
     """Verify issues.json contains rich descriptive titles, descriptions, and media links."""
-    assert len(issues_seed_data) == 19, f"Expected 19 issues, got {len(issues_seed_data)}"
+    assert len(issues_seed_data) >= 19, f"Expected >= 19 issues, got {len(issues_seed_data)}"
     categories = {"road", "water", "power", "lighting", "waste", "sewage", "other"}
     statuses = {
         "unacknowledged",

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/string_formatters.dart';
 import '../../../feed/domain/issue.dart';
 import '../../data/issue_detail_api.dart';
 
@@ -248,6 +251,7 @@ class _AssignedAuthorityCardState
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final rep = widget.issue.assignedRepresentative;
+    final String wardSlug = StringFormatters.toWardSlug(widget.issue.ward);
 
     final String officialName =
         rep?.officialName ?? '${widget.issue.ward} Authority';
@@ -255,6 +259,7 @@ class _AssignedAuthorityCardState
         rep?.title ?? 'Department Executive Engineer';
     final String? handle = rep?.handle;
     final bool isUnclaimed = rep?.isUnclaimed ?? true;
+    final int? repUserId = rep?.userId ?? int.tryParse(rep?.id ?? '');
 
     return Card(
       key: const Key('assigned_authority_card'),
@@ -271,17 +276,26 @@ class _AssignedAuthorityCardState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.brand.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
+                InkWell(
+                  onTap: () => context.push(
+                    repUserId != null
+                        ? RoutePaths.publicProfileFor(repUserId)
+                        : RoutePaths.wardDetailFor(wardSlug),
                   ),
-                  child: const Icon(
-                    Icons.account_balance_rounded,
-                    color: AppColors.brand,
-                    size: 20,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.brand.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.account_balance_rounded,
+                      color: AppColors.brand,
+                      size: 20,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -289,64 +303,100 @@ class _AssignedAuthorityCardState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        context.tr('assigned_authority'),
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            context.tr('assigned_authority'),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Container(
+                            key: isUnclaimed
+                                ? const Key('unclaimed_handle_badge')
+                                : const Key('claimed_handle_badge'),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isUnclaimed
+                                  ? Colors.amber.withValues(alpha: 0.15)
+                                  : AppColors.resolved.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isUnclaimed
+                                    ? Colors.amber.shade700
+                                    : AppColors.resolved,
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  isUnclaimed
+                                      ? Icons.hourglass_top_rounded
+                                      : Icons.verified_rounded,
+                                  size: 11,
+                                  color: isUnclaimed
+                                      ? Colors.amber.shade900
+                                      : AppColors.resolved,
+                                ),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    isUnclaimed
+                                        ? context.tr('unclaimed_authority_badge')
+                                        : context.tr('claimed_authority_badge'),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: isUnclaimed
+                                          ? Colors.amber.shade900
+                                          : AppColors.resolved,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        officialName,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      InkWell(
+                        key: const Key('assignedAuthorityProfileLink'),
+                        onTap: () => context.push(
+                          repUserId != null
+                              ? RoutePaths.publicProfileFor(repUserId)
+                              : RoutePaths.wardDetailFor(wardSlug),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  key: isUnclaimed
-                      ? const Key('unclaimed_handle_badge')
-                      : const Key('claimed_handle_badge'),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isUnclaimed
-                        ? Colors.amber.withValues(alpha: 0.15)
-                        : AppColors.resolved.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isUnclaimed
-                          ? Colors.amber.shade700
-                          : AppColors.resolved,
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isUnclaimed
-                            ? Icons.hourglass_top_rounded
-                            : Icons.verified_rounded,
-                        size: 13,
-                        color: isUnclaimed
-                            ? Colors.amber.shade900
-                            : AppColors.resolved,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        isUnclaimed
-                            ? context.tr('unclaimed_authority_badge')
-                            : context.tr('claimed_authority_badge'),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: isUnclaimed
-                              ? Colors.amber.shade900
-                              : AppColors.resolved,
+                        borderRadius: BorderRadius.circular(4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                officialName,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              size: 14,
+                              color: colorScheme.primary,
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -369,21 +419,31 @@ class _AssignedAuthorityCardState
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (handle != null && handle.isNotEmpty) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(6),
+                  InkWell(
+                    onTap: () => context.push(
+                      repUserId != null
+                          ? RoutePaths.publicProfileFor(repUserId)
+                          : RoutePaths.wardDetailFor(wardSlug),
                     ),
-                    child: Text(
-                      '@$handle',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '@$handle',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.primary,
+                        ),
                       ),
                     ),
                   ),
@@ -401,18 +461,39 @@ class _AssignedAuthorityCardState
               ),
             ],
             const Divider(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                Expanded(
-                  child: Text(
-                    '${widget.issue.ward} • ${context.tr("cat_${widget.issue.category}")}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurfaceVariant,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: colorScheme.primary.withValues(alpha: 0.25),
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.category_outlined,
+                        size: 14,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        context.tr("cat_${widget.issue.category}"),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 TextButton.icon(

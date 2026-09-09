@@ -126,4 +126,20 @@ void main() {
     slide = tester.widget<AnimatedSlide>(find.byKey(const Key('reelsHeader')));
     expect(slide.offset, Offset.zero);
   });
+
+  testWidgets('reel reporter handle is displayed and clickable', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+          deviceLocationProvider.overrideWithValue(_FakeLocation()),
+        ],
+        child: const MaterialApp(home: ReelsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('reelReporter_1')), findsOneWidget);
+    expect(find.text('@tester'), findsOneWidget);
+  });
 }

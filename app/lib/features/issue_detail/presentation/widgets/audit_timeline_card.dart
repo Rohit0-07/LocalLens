@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_strings.dart';
+import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/media_url.dart';
 import '../../../../core/utils/relative_time.dart';
+import '../../../../core/utils/string_formatters.dart';
 import '../../../feed/domain/issue.dart';
 import '../../../rep_dashboard/domain/official_response.dart';
 
@@ -59,6 +62,22 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
     }
   }
 
+  int? get _repUserId {
+    return widget.officialResponses.isNotEmpty
+        ? (widget.officialResponses.first.userId ??
+            int.tryParse(widget.officialResponses.first.representativeId))
+        : (widget.issue.assignedRepresentative?.userId ??
+            int.tryParse(widget.issue.assignedRepresentative?.id ?? ''));
+  }
+
+  int? get _resolverUserId {
+    if (widget.issue.resolutionType == 'community' &&
+        widget.issue.reporterId != null) {
+      return widget.issue.reporterId;
+    }
+    return _repUserId;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -78,6 +97,20 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
 
     final resolutionType = issue.resolutionType;
     final isOfficialResolved = resolutionType == 'official';
+
+    final activeStageIndex = isResolved
+        ? 3
+        : (isPendingQuorum || hasProof || status == 'in_progress'
+            ? 2
+            : (isAcknowledged ||
+                    status == 'under_review' ||
+                    status == 'escalating' ||
+                    status == 'forwarded'
+                ? 1
+                : 0));
+
+    final repUserId = _repUserId;
+    final resolverUserId = _resolverUserId;
 
     return Card(
       elevation: 2,
@@ -135,46 +168,12 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
             ),
             const SizedBox(height: 12),
 
-            // Concise Summary Box (Always visible)
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Status: ${context.tr("status_$status")}',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        formatRelativeTime(issue.createdAt),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  LinearProgressIndicator(
-                    value: isResolved
-                        ? 1.0
-                        : (isPendingQuorum
-                            ? 0.75
-                            : (isAcknowledged ? 0.5 : 0.25)),
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    color: isResolved ? AppColors.resolved : AppColors.brand,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ],
-              ),
+            // Modern Visual Lifecycle Progress Tracker (Reported -> Acknowledged -> In Progress -> Resolved)
+            _LifecycleTracker(
+              currentStage: activeStageIndex,
+              isResolved: isResolved,
+              statusText: context.tr("status_$status"),
+              createdAt: issue.createdAt,
             ),
             const SizedBox(height: 12),
 
@@ -225,6 +224,39 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
                     '${context.tr('timeline_event_reported')} ${issue.reporterLabel}',
                 subtitle:
                     '${issue.ward} • ${formatRelativeTime(issue.createdAt)}',
+                subtitleWidget: Row(
+                  children: [
+                    InkWell(
+                      key: const Key('timeline_ward_link'),
+                      onTap: () => context.push(
+                        RoutePaths.wardDetailFor(
+                          StringFormatters.toWardSlug(issue.ward),
+                        ),
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Text(
+                        issue.ward,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                              decorationColor: Theme.of(context)
+                                  .colorScheme
+                                  .primary
+                                  .withValues(alpha: 0.5),
+                            ),
+                      ),
+                    ),
+                    Text(
+                      ' • ${formatRelativeTime(issue.createdAt)}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
                 icon: Icons.flag_rounded,
                 trailingWidget: _buildReportMediaPreviews(context),
               ),
@@ -247,6 +279,39 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
                 icon: Icons.verified_user_rounded,
                 deadline: (status == 'escalating' || status == 'forwarded')
                     ? _activeDeadline(status)
+                    : null,
+                onTitleTap: repUserId != null
+                    ? () => context.push(RoutePaths.publicProfileFor(repUserId))
+                    : null,
+                trailingWidget: repUserId != null
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: InkWell(
+                          key: const Key('timelineRepProfileLink'),
+                          onTap: () => context.push(RoutePaths.publicProfileFor(repUserId)),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.person_outline_rounded, size: 14, color: AppColors.brand),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'View Representative Profile',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.brand,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(Icons.arrow_forward_ios_rounded, size: 10, color: AppColors.brand),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
                     : null,
               ),
 
@@ -289,12 +354,6 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
                       color:
                           isResolved ? AppColors.resolved : AppColors.verified,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      context.tr('inbox_quorum_desc'),
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: colorScheme.onSurfaceVariant),
-                    ),
                   ],
                 ),
               ),
@@ -309,11 +368,55 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
                     ? context.tr('timeline_event_resolved')
                     : 'Pending Neighborhood Resolution',
                 subtitle: isResolved
-                    ? (issue.resolvedAt != null
-                        ? 'Civic win verified on ${formatRelativeTime(issue.resolvedAt!)}'
-                        : 'Neighborhood resolution verified and published')
+                    ? (issue.resolvedBy != null
+                        ? 'Resolved by ${issue.resolvedBy}${issue.resolvedAt != null ? " · ${formatRelativeTime(issue.resolvedAt!)}" : ""}'
+                        : (issue.resolvedAt != null
+                            ? 'Civic win verified on ${formatRelativeTime(issue.resolvedAt!)}'
+                            : 'Neighborhood resolution verified and published'))
                     : 'Final resolution once confirmed by 3 verified neighbors',
                 icon: Icons.emoji_events_rounded,
+                onTitleTap: (isResolved && resolverUserId != null)
+                    ? () => context.push(RoutePaths.publicProfileFor(resolverUserId))
+                    : null,
+                trailingWidget: (isResolved && resolverUserId != null)
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: InkWell(
+                          key: const Key('timelineResolvedResolverLink'),
+                          onTap: () =>
+                              context.push(RoutePaths.publicProfileFor(resolverUserId)),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 2, horizontal: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  issue.resolutionType == 'community'
+                                      ? Icons.person_pin_rounded
+                                      : Icons.verified_user_rounded,
+                                  size: 14,
+                                  color: AppColors.resolved,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Resolved by ${issue.resolvedBy ?? "Authority"}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.resolved,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                const Icon(Icons.arrow_forward_ios_rounded,
+                                    size: 10, color: AppColors.resolved),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
               ),
             ],
           ],
@@ -342,53 +445,53 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
             ),
             const SizedBox(height: 8),
           ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Column(
             children: [
               ...mediaUrls.asMap().entries.map((entry) {
                 final idx = entry.key;
                 final url = entry.value;
-                return GestureDetector(
-                  key: Key('media_thumbnail_$idx'),
-                  onTap: () => _showMediaDialog(context, url),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      width: 56,
-                      height: 56,
-                      color:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: GestureDetector(
+                    key: Key('media_thumbnail_$idx'),
+                    onTap: () => _showMediaDialog(context, url),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
                       child: Stack(
-                        fit: StackFit.expand,
                         children: [
-                          Image.network(
-                            resolveMediaUrl(url),
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                const Icon(
-                              Icons.image,
-                              size: 24,
-                              color: Colors.grey,
+                          SizedBox(
+                            height: 200,
+                            width: double.infinity,
+                            child: Image.network(
+                              resolveMediaUrl(url),
+                              fit: BoxFit.cover,
+                              errorBuilder: (ctx, e, st) => Container(
+                                height: 200,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest,
+                                child: const Center(
+                                  child: Icon(Icons.broken_image,
+                                      size: 40, color: Colors.grey),
+                                ),
+                              ),
                             ),
                           ),
                           Positioned(
-                            left: 4,
-                            bottom: 4,
+                            bottom: 8,
+                            left: 8,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                                vertical: 1,
-                              ),
+                                  horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(alpha: 0.65),
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                'Upload ${idx + 1}',
+                                'Photo ${idx + 1}',
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 9,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -403,22 +506,43 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
               if (hasVideo)
                 Container(
                   key: const Key('video_attached_badge'),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  height: 80,
+                  width: double.infinity,
                   decoration: BoxDecoration(
-                    color:
-                        Theme.of(context).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.videocam_rounded,
-                          size: 16, color: AppColors.brand),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Video attached',
-                        style: Theme.of(context).textTheme.labelSmall,
+                      const Icon(Icons.play_circle_filled_rounded,
+                          size: 36, color: AppColors.brand),
+                      const SizedBox(width: 10),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Video Evidence Attached',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Tap to view video',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -434,91 +558,152 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
     final proof = widget.issue.resolutionProof!;
     final resolved = resolveMediaUrl(proof);
     final isEmptyUrl = resolved.isEmpty;
+    final resolverId = _resolverUserId;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: GestureDetector(
-        key: const Key('timeline_resolution_proof_preview'),
-        onTap: () => _showMediaDialog(context, proof),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border:
-                Border.all(color: AppColors.resolved.withValues(alpha: 0.5)),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Stack(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Uploader row
+          InkWell(
+            key: const Key('timelineResolutionProofResolverLink'),
+            onTap: resolverId != null
+                ? () => context.push(RoutePaths.publicProfileFor(resolverId))
+                : null,
+            borderRadius: BorderRadius.circular(4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (!isEmptyUrl)
-                  Image.network(
-                    resolved,
-                    height: 100,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      height: 80,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      child: const Center(
-                        child: Icon(Icons.check_circle,
-                            color: AppColors.resolved, size: 32),
-                      ),
-                    ),
-                  )
-                else
-                  Container(
-                    height: 80,
-                    width: double.infinity,
-                    color:
-                        Theme.of(context).colorScheme.surfaceContainerHighest,
-                    padding: const EdgeInsets.all(8),
-                    child: Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.verified,
-                              color: AppColors.resolved),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              proof,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.zoom_in, color: Colors.white, size: 14),
-                        SizedBox(width: 2),
-                        Text(
-                          'Proof Photo (Camera GPS)',
-                          style: TextStyle(color: Colors.white, fontSize: 10),
-                        ),
-                      ],
-                    ),
-                  ),
+                Icon(
+                  widget.issue.resolutionType == 'community'
+                      ? Icons.person_pin_rounded
+                      : Icons.person_rounded,
+                  size: 14,
+                  color: AppColors.resolved,
                 ),
+                const SizedBox(width: 4),
+                Text(
+                  widget.issue.resolvedBy ??
+                      (widget.issue.assignedRepresentative?.officialName ??
+                          'Community'),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: resolverId != null
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
+                      ),
+                ),
+                if (resolverId != null) ...[
+                  const SizedBox(width: 3),
+                  Icon(
+                    Icons.open_in_new_rounded,
+                    size: 11,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ],
+                if (widget.issue.resolvedAt != null) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    '· ${formatRelativeTime(widget.issue.resolvedAt!)}',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          // Image preview
+          GestureDetector(
+            key: const Key('timeline_resolution_proof_preview'),
+            onTap: () => _showMediaDialog(context, proof),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: AppColors.resolved.withValues(alpha: 0.5)),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Stack(
+                  children: [
+                    if (!isEmptyUrl)
+                      Image.network(
+                        resolved,
+                        height: 180,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            Container(
+                          height: 80,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          child: const Center(
+                            child: Icon(Icons.check_circle,
+                                color: AppColors.resolved, size: 32),
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        height: 80,
+                        width: double.infinity,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
+                        padding: const EdgeInsets.all(8),
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.verified,
+                                  color: AppColors.resolved),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  proof,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.zoom_in, color: Colors.white, size: 14),
+                            SizedBox(width: 2),
+                            Text(
+                              'Proof Photo (Camera GPS)',
+                              style:
+                                  TextStyle(color: Colors.white, fontSize: 10),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -569,6 +754,8 @@ class _TimelineItem extends StatelessWidget {
     this.isLast = false,
     this.deadline,
     this.trailingWidget,
+    this.onTitleTap,
+    this.subtitleWidget,
   });
 
   final String title;
@@ -580,6 +767,9 @@ class _TimelineItem extends StatelessWidget {
   final bool isLast;
   final DateTime? deadline;
   final Widget? trailingWidget;
+  final VoidCallback? onTitleTap;
+  /// When provided, replaces the plain [subtitle] text widget.
+  final Widget? subtitleWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -647,15 +837,19 @@ class _TimelineItem extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          title,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: isDone || isActive
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: isDone || isActive
-                                ? colorScheme.onSurface
-                                : colorScheme.onSurfaceVariant,
+                        child: InkWell(
+                          onTap: onTitleTap,
+                          borderRadius: BorderRadius.circular(4),
+                          child: Text(
+                            title,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: isDone || isActive
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isDone || isActive
+                                  ? colorScheme.onSurface
+                                  : colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
@@ -666,12 +860,13 @@ class _TimelineItem extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  subtitleWidget ??
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                   ?trailingWidget,
                 ],
               ),
@@ -755,3 +950,175 @@ class _LiveCountdownState extends State<_LiveCountdown> {
     );
   }
 }
+
+/// Intuitive, modern visual lifecycle progress tracker:
+/// 1. Reported -> 2. Acknowledged -> 3. In Progress -> 4. Resolved.
+class _LifecycleTracker extends StatelessWidget {
+  const _LifecycleTracker({
+    required this.currentStage,
+    required this.isResolved,
+    required this.statusText,
+    required this.createdAt,
+  });
+
+  final int currentStage;
+  final bool isResolved;
+  final String statusText;
+  final DateTime createdAt;
+
+  static const _stages = [
+    (title: 'Reported', icon: Icons.flag_rounded),
+    (title: 'Acknowledged', icon: Icons.mark_email_read_rounded),
+    (title: 'In Progress', icon: Icons.build_circle_rounded),
+    (title: 'Resolved', icon: Icons.task_alt_rounded),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      key: const Key('lifecycleProgressTracker'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isResolved ? AppColors.resolved : AppColors.brand,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Status: $statusText',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                formatRelativeTime(createdAt),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: List.generate(_stages.length * 2 - 1, (index) {
+              if (index.isOdd) {
+                final leftStage = index ~/ 2;
+                final isPassed = isResolved || currentStage > leftStage;
+                return Expanded(
+                  child: Container(
+                    height: 3,
+                    margin: const EdgeInsets.only(top: 15),
+                    decoration: BoxDecoration(
+                      color: isPassed
+                          ? AppColors.resolved
+                          : colorScheme.outlineVariant.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                );
+              }
+
+              final stageIdx = index ~/ 2;
+              final stage = _stages[stageIdx];
+              final isDone = isResolved || currentStage > stageIdx;
+              final isActive = !isResolved && currentStage == stageIdx;
+
+              final nodeBg = isDone
+                  ? AppColors.resolved
+                  : (isActive
+                      ? AppColors.brand
+                      : colorScheme.surfaceContainerHighest);
+              final nodeIconColor = (isDone || isActive)
+                  ? Colors.white
+                  : colorScheme.onSurfaceVariant.withValues(alpha: 0.5);
+
+              return SizedBox(
+                key: Key('lifecycle_stage_$stageIdx'),
+                width: 68,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: nodeBg,
+                        shape: BoxShape.circle,
+                        boxShadow: isActive
+                            ? [
+                                BoxShadow(
+                                  color: AppColors.brand.withValues(alpha: 0.35),
+                                  blurRadius: 6,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : null,
+                        border: Border.all(
+                          color: isDone
+                              ? AppColors.resolved
+                              : (isActive
+                                  ? AppColors.brand
+                                  : colorScheme.outlineVariant),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          isDone ? Icons.check_rounded : stage.icon,
+                          size: 16,
+                          color: nodeIconColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      stage.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        fontWeight: (isDone || isActive)
+                            ? FontWeight.bold
+                            : FontWeight.w500,
+                        color: isActive
+                            ? AppColors.brand
+                            : (isDone
+                                ? colorScheme.onSurface
+                                : colorScheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+

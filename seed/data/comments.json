@@ -1,154 +1,362 @@
 [
   {
-    "id": "c0000000-0000-4000-8000-000000000001",
+    "id": 1,
     "issue_id": 1,
     "parent_id": null,
     "author_id": 4,
-    "content": "This pothole has been there for weeks and it keeps getting deeper. A scooter skid here yesterday.",
-    "created_at": "2026-08-10T09:00:00"
+    "content": "Please be careful here at night, zero lighting near this spot.",
+    "created_at": "2026-08-10T08:45:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000002",
-    "issue_id": 1,
-    "parent_id": "c0000000-0000-4000-8000-000000000001",
-    "author_id": 3,
-    "content": "Yes, and it is worst in the evening when cars cannot see it. Hoping the ward councilor sees this soon.",
-    "created_at": "2026-08-10T09:20:00"
-  },
-  {
-    "id": "c0000000-0000-4000-8000-000000000003",
-    "issue_id": 1,
-    "parent_id": "c0000000-0000-4000-8000-000000000002",
+    "id": 2,
+    "issue_id": 2,
+    "parent_id": null,
     "author_id": 5,
-    "content": "I called the helpline too. Let us keep this report visible until it is fixed.",
-    "created_at": "2026-08-10T09:35:00"
+    "content": "Has anyone notified the ward office helpline yet?",
+    "created_at": "2026-08-08T18:20:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000004",
-    "issue_id": 1,
-    "parent_id": null,
+    "id": 3,
+    "issue_id": 2,
+    "parent_id": 2,
     "author_id": 6,
-    "content": "Adding my upvote. This stretch really needs resurfacing.",
-    "created_at": "2026-08-10T10:00:00"
+    "content": "Confirmed, saw the BMC vehicle working on this an hour ago.",
+    "created_at": "2026-08-08T18:20:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000005",
-    "issue_id": 2,
-    "parent_id": null,
-    "author_id": 3,
-    "content": "The drain on the temple side is completely choked with plastic bottles.",
-    "created_at": "2026-08-09T07:00:00"
-  },
-  {
-    "id": "c0000000-0000-4000-8000-000000000006",
-    "issue_id": 2,
-    "parent_id": "c0000000-0000-4000-8000-000000000005",
-    "author_id": 4,
-    "content": "Exactly. Cleaning just this one drain would clear the whole stretch.",
-    "created_at": "2026-08-09T07:30:00"
-  },
-  {
-    "id": "c0000000-0000-4000-8000-000000000007",
+    "id": 4,
     "issue_id": 3,
     "parent_id": null,
-    "author_id": 6,
-    "content": "Please be careful near the market entrance, the wire sags right over the paan shop.",
-    "created_at": "2026-08-08T10:00:00"
-  },
-  {
-    "id": "c0000000-0000-4000-8000-000000000008",
-    "issue_id": 3,
-    "parent_id": null,
-    "author_id": 9,
-    "content": "I reported the same last month. Glad it is finally under review.",
-    "created_at": "2026-08-09T11:00:00"
-  },
-  {
-    "id": "c0000000-0000-4000-8000-000000000009",
-    "issue_id": 6,
-    "parent_id": null,
-    "author_id": 10,
-    "content": "The crew did come and jet the drain, water is going down now.",
+    "author_id": 2,
+    "content": "Ward 45 inspection team is dispatched to inspect the site.",
     "created_at": "2026-08-08T09:00:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000010",
-    "issue_id": 6,
-    "parent_id": "c0000000-0000-4000-8000-000000000009",
-    "author_id": 4,
-    "content": "Thanks for confirming. If a couple more neighbours confirm, this can be marked resolved.",
-    "created_at": "2026-08-08T09:30:00"
+    "id": 5,
+    "issue_id": 4,
+    "parent_id": null,
+    "author_id": 2,
+    "content": "Thank you for raising this. Work order has been issued to contractor.",
+    "created_at": "2026-08-10T07:10:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000011",
-    "issue_id": 7,
+    "id": 6,
+    "issue_id": 4,
+    "parent_id": 5,
+    "author_id": 4,
+    "content": "Still not fully fixed, gravel is scattered on the footpath.",
+    "created_at": "2026-08-10T07:10:00"
+  },
+  {
+    "id": 7,
+    "issue_id": 5,
     "parent_id": null,
     "author_id": 6,
-    "content": "The leak has stopped and the road is patched up. Looks good now.",
-    "created_at": "2026-07-19T08:00:00"
+    "content": "Confirmed, saw the BMC vehicle working on this an hour ago.",
+    "created_at": "2026-08-07T14:30:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000012",
-    "issue_id": 7,
-    "parent_id": "c0000000-0000-4000-8000-000000000011",
-    "author_id": 9,
-    "content": "Confirmed from my side as well. No more water on the crossing.",
-    "created_at": "2026-07-19T09:00:00"
+    "id": 8,
+    "issue_id": 6,
+    "parent_id": null,
+    "author_id": 7,
+    "content": "Glad this got picked up quickly, good work!",
+    "created_at": "2026-08-06T11:15:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000013",
+    "id": 9,
+    "issue_id": 6,
+    "parent_id": 8,
+    "author_id": 3,
+    "content": "They patched it yesterday evening, looking much better now.",
+    "created_at": "2026-08-06T11:15:00"
+  },
+  {
+    "id": 10,
     "issue_id": 7,
     "parent_id": null,
-    "author_id": 10,
-    "content": "Fixed, water wastage has stopped. Thanks everyone for the quick action.",
-    "created_at": "2026-07-20T08:30:00"
+    "author_id": 4,
+    "content": "Still not fully fixed, gravel is scattered on the footpath.",
+    "created_at": "2026-08-04T06:30:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000014",
+    "id": 11,
     "issue_id": 8,
     "parent_id": null,
     "author_id": 5,
-    "content": "School bus drivers are avoiding this stretch because of the rubble.",
-    "created_at": "2026-08-09T09:00:00"
+    "content": "Water pressure was low in our building because of this leak.",
+    "created_at": "2026-08-03T16:00:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000015",
+    "id": 12,
+    "issue_id": 8,
+    "parent_id": 11,
+    "author_id": 4,
+    "content": "Please be careful here at night, zero lighting near this spot.",
+    "created_at": "2026-08-03T16:00:00"
+  },
+  {
+    "id": 13,
+    "issue_id": 9,
+    "parent_id": null,
+    "author_id": 3,
+    "content": "They patched it yesterday evening, looking much better now.",
+    "created_at": "2026-08-09T20:30:00"
+  },
+  {
+    "id": 14,
     "issue_id": 10,
     "parent_id": null,
     "author_id": 3,
-    "content": "I walked by the bus stop today, the wires are now secured higher up.",
-    "created_at": "2026-08-08T08:00:00"
+    "content": "I saw this yesterday on my way to work, it has gotten much worse today.",
+    "created_at": "2026-08-07T17:00:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000016",
+    "id": 15,
     "issue_id": 10,
-    "parent_id": "c0000000-0000-4000-8000-000000000015",
-    "author_id": 4,
-    "content": "They were re-tied yesterday, that part is done, but the cable at the corner still dips low.",
-    "created_at": "2026-08-08T08:30:00"
+    "parent_id": 14,
+    "author_id": 2,
+    "content": "Ward 45 inspection team is dispatched to inspect the site.",
+    "created_at": "2026-08-07T17:00:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000017",
-    "issue_id": 16,
+    "id": 16,
+    "issue_id": 11,
+    "parent_id": null,
+    "author_id": 4,
+    "content": "Please be careful here at night, zero lighting near this spot.",
+    "created_at": "2026-08-08T07:45:00"
+  },
+  {
+    "id": 17,
+    "issue_id": 12,
+    "parent_id": null,
+    "author_id": 5,
+    "content": "Has anyone notified the ward office helpline yet?",
+    "created_at": "2026-08-10T12:15:00"
+  },
+  {
+    "id": 18,
+    "issue_id": 12,
+    "parent_id": 17,
+    "author_id": 6,
+    "content": "Confirmed, saw the BMC vehicle working on this an hour ago.",
+    "created_at": "2026-08-10T12:15:00"
+  },
+  {
+    "id": 19,
+    "issue_id": 13,
+    "parent_id": null,
+    "author_id": 2,
+    "content": "Ward 45 inspection team is dispatched to inspect the site.",
+    "created_at": "2026-08-06T15:20:00"
+  },
+  {
+    "id": 20,
+    "issue_id": 14,
+    "parent_id": null,
+    "author_id": 2,
+    "content": "Thank you for raising this. Work order has been issued to contractor.",
+    "created_at": "2026-08-08T16:50:00"
+  },
+  {
+    "id": 21,
+    "issue_id": 14,
+    "parent_id": 20,
+    "author_id": 4,
+    "content": "Still not fully fixed, gravel is scattered on the footpath.",
+    "created_at": "2026-08-08T16:50:00"
+  },
+  {
+    "id": 22,
+    "issue_id": 15,
     "parent_id": null,
     "author_id": 6,
-    "content": "Barricades are up near the culvert, looks safer now.",
-    "created_at": "2026-08-07T10:00:00"
+    "content": "Confirmed, saw the BMC vehicle working on this an hour ago.",
+    "created_at": "2026-08-02T10:00:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000018",
+    "id": 23,
+    "issue_id": 16,
+    "parent_id": null,
+    "author_id": 7,
+    "content": "Glad this got picked up quickly, good work!",
+    "created_at": "2026-08-01T09:15:00"
+  },
+  {
+    "id": 24,
+    "issue_id": 16,
+    "parent_id": 23,
+    "author_id": 3,
+    "content": "They patched it yesterday evening, looking much better now.",
+    "created_at": "2026-08-01T09:15:00"
+  },
+  {
+    "id": 25,
     "issue_id": 17,
     "parent_id": null,
-    "author_id": 10,
-    "content": "Same on our street, the pickup van skipped Monday as well.",
-    "created_at": "2026-08-08T12:00:00"
+    "author_id": 4,
+    "content": "Still not fully fixed, gravel is scattered on the footpath.",
+    "created_at": "2026-08-05T13:40:00"
   },
   {
-    "id": "c0000000-0000-4000-8000-000000000019",
-    "issue_id": 17,
-    "parent_id": "c0000000-0000-4000-8000-000000000018",
-    "author_id": 9,
-    "content": "The Ward office has now acknowledged it. Let us hope the schedule is fixed.",
-    "created_at": "2026-08-08T17:00:00"
+    "id": 26,
+    "issue_id": 18,
+    "parent_id": null,
+    "author_id": 5,
+    "content": "Water pressure was low in our building because of this leak.",
+    "created_at": "2026-08-03T11:00:00"
+  },
+  {
+    "id": 27,
+    "issue_id": 18,
+    "parent_id": 26,
+    "author_id": 4,
+    "content": "Please be careful here at night, zero lighting near this spot.",
+    "created_at": "2026-08-03T11:00:00"
+  },
+  {
+    "id": 28,
+    "issue_id": 19,
+    "parent_id": null,
+    "author_id": 3,
+    "content": "They patched it yesterday evening, looking much better now.",
+    "created_at": "2026-08-05T09:00:00"
+  },
+  {
+    "id": 29,
+    "issue_id": 20,
+    "parent_id": null,
+    "author_id": 3,
+    "content": "I saw this yesterday on my way to work, it has gotten much worse today.",
+    "created_at": "2026-08-11T09:20:00"
+  },
+  {
+    "id": 30,
+    "issue_id": 20,
+    "parent_id": 29,
+    "author_id": 2,
+    "content": "Ward 45 inspection team is dispatched to inspect the site.",
+    "created_at": "2026-08-11T09:20:00"
+  },
+  {
+    "id": 31,
+    "issue_id": 21,
+    "parent_id": null,
+    "author_id": 4,
+    "content": "Please be careful here at night, zero lighting near this spot.",
+    "created_at": "2026-08-10T14:10:00"
+  },
+  {
+    "id": 32,
+    "issue_id": 22,
+    "parent_id": null,
+    "author_id": 5,
+    "content": "Has anyone notified the ward office helpline yet?",
+    "created_at": "2026-08-09T18:00:00"
+  },
+  {
+    "id": 33,
+    "issue_id": 22,
+    "parent_id": 32,
+    "author_id": 6,
+    "content": "Confirmed, saw the BMC vehicle working on this an hour ago.",
+    "created_at": "2026-08-09T18:00:00"
+  },
+  {
+    "id": 34,
+    "issue_id": 23,
+    "parent_id": null,
+    "author_id": 2,
+    "content": "Ward 45 inspection team is dispatched to inspect the site.",
+    "created_at": "2026-08-08T21:30:00"
+  },
+  {
+    "id": 35,
+    "issue_id": 24,
+    "parent_id": null,
+    "author_id": 2,
+    "content": "Thank you for raising this. Work order has been issued to contractor.",
+    "created_at": "2026-08-11T08:00:00"
+  },
+  {
+    "id": 36,
+    "issue_id": 24,
+    "parent_id": 35,
+    "author_id": 4,
+    "content": "Still not fully fixed, gravel is scattered on the footpath.",
+    "created_at": "2026-08-11T08:00:00"
+  },
+  {
+    "id": 37,
+    "issue_id": 25,
+    "parent_id": null,
+    "author_id": 6,
+    "content": "Confirmed, saw the BMC vehicle working on this an hour ago.",
+    "created_at": "2026-08-09T16:20:00"
+  },
+  {
+    "id": 38,
+    "issue_id": 26,
+    "parent_id": null,
+    "author_id": 7,
+    "content": "Glad this got picked up quickly, good work!",
+    "created_at": "2026-08-10T07:30:00"
+  },
+  {
+    "id": 39,
+    "issue_id": 26,
+    "parent_id": 38,
+    "author_id": 3,
+    "content": "They patched it yesterday evening, looking much better now.",
+    "created_at": "2026-08-10T07:30:00"
+  },
+  {
+    "id": 40,
+    "issue_id": 27,
+    "parent_id": null,
+    "author_id": 4,
+    "content": "Still not fully fixed, gravel is scattered on the footpath.",
+    "created_at": "2026-08-05T15:00:00"
+  },
+  {
+    "id": 41,
+    "issue_id": 28,
+    "parent_id": null,
+    "author_id": 5,
+    "content": "Water pressure was low in our building because of this leak.",
+    "created_at": "2026-08-09T11:30:00"
+  },
+  {
+    "id": 42,
+    "issue_id": 28,
+    "parent_id": 41,
+    "author_id": 4,
+    "content": "Please be careful here at night, zero lighting near this spot.",
+    "created_at": "2026-08-09T11:30:00"
+  },
+  {
+    "id": 43,
+    "issue_id": 29,
+    "parent_id": null,
+    "author_id": 3,
+    "content": "They patched it yesterday evening, looking much better now.",
+    "created_at": "2026-08-08T08:15:00"
+  },
+  {
+    "id": 44,
+    "issue_id": 30,
+    "parent_id": null,
+    "author_id": 3,
+    "content": "I saw this yesterday on my way to work, it has gotten much worse today.",
+    "created_at": "2026-08-11T13:00:00"
+  },
+  {
+    "id": 45,
+    "issue_id": 30,
+    "parent_id": 44,
+    "author_id": 2,
+    "content": "Ward 45 inspection team is dispatched to inspect the site.",
+    "created_at": "2026-08-11T13:00:00"
   }
 ]

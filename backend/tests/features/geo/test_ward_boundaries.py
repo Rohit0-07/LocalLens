@@ -229,9 +229,7 @@ async def test_be_wb_03_null_or_malformed_boundary_derived_ring(
         ("ward-bad-twopoint", "Ward Bad TwoPoint", "WBTP", 19.25, 73.00, "[[19, 72]]"),
     ]
     for slug, name, code, lat, lng, boundary in seeds:
-        await _seed_ward(
-            app, slug=slug, name=name, code=code, lat=lat, lng=lng, boundary=boundary
-        )
+        await _seed_ward(app, slug=slug, name=name, code=code, lat=lat, lng=lng, boundary=boundary)
 
     res_1 = await client.get(WARD_BOUNDARIES_URL)
     res_2 = await client.get(WARD_BOUNDARIES_URL)
@@ -296,9 +294,7 @@ async def test_be_wb_04_guest_vs_signed_in_identical(
 
 
 @pytest.mark.asyncio
-async def test_be_wb_05_read_only_battery(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_wb_05_read_only_battery(app: typing.Any, client: httpx.AsyncClient) -> None:
     await _seed_ward(
         app,
         slug="ward-45-urban-central",
@@ -308,8 +304,13 @@ async def test_be_wb_05_read_only_battery(
     )
     # A malformed-boundary ward exercises the fallback path too.
     await _seed_ward(
-        app, slug="ward-bad-notjson", name="Ward Bad NotJson", code="WBNJ",
-        lat=19.2, lng=72.95, boundary="not json",
+        app,
+        slug="ward-bad-notjson",
+        name="Ward Bad NotJson",
+        code="WBNJ",
+        lat=19.2,
+        lng=72.95,
+        boundary="not json",
     )
 
     before_wards = await _snapshot_wards(app)
@@ -341,8 +342,13 @@ async def test_be_wb_06_no_pii_in_any_response(
         boundary=json.dumps([[19.03, 72.78], [19.07, 72.78], [19.05, 72.83]]),
     )
     await _seed_ward(
-        app, slug="ward-bad-notjson", name="Ward Bad NotJson", code="WBNJ",
-        lat=19.2, lng=72.95, boundary="not json",
+        app,
+        slug="ward-bad-notjson",
+        name="Ward Bad NotJson",
+        code="WBNJ",
+        lat=19.2,
+        lng=72.95,
+        boundary="not json",
     )
 
     # Same caller matrix and PII markers as test_geo.py SEC-01.
@@ -377,9 +383,7 @@ async def test_be_wb_06_no_pii_in_any_response(
 
 
 @pytest.mark.asyncio
-async def test_be_wb_07_burst_and_rate_limit(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_wb_07_burst_and_rate_limit(app: typing.Any, client: httpx.AsyncClient) -> None:
     await _seed_ward(
         app,
         slug="ward-45-urban-central",

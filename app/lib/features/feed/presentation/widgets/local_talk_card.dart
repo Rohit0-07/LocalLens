@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/route_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/profile_navigation.dart';
 import '../../../../shared/widgets/media_preview_widget.dart';
+import '../../../issue_detail/presentation/widgets/comments_sheet.dart';
 import '../../../ward/domain/local_talk_post.dart';
 
 /// Ward discussion card — feed-first (Twitter) with the author identity of
 /// Instagram. Violet accent ties it to the "local talk" brand moment.
 class LocalTalkCard extends ConsumerWidget {
   final LocalTalkPost post;
+  final VoidCallback? onTap;
 
-  const LocalTalkCard({super.key, required this.post});
+  const LocalTalkCard({super.key, required this.post, this.onTap});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,16 +40,21 @@ class LocalTalkCard extends ConsumerWidget {
         ),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+      child: InkWell(
+        key: Key('localTalkCardInkWell_${post.id}'),
+        onTap: onTap ??
+            () => context.push(
+                  RoutePaths.localTalkDetailFor(post.id),
+                  extra: post,
+                ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             InkWell(
               key: Key('localTalkAuthor_${post.id}'),
-              onTap: post.authorId != null
-                  ? () => openReporterProfile(context, ref, post.authorId!)
-                  : null,
+              onTap: () => openReporterProfile(context, ref, post.authorId),
               borderRadius: BorderRadius.circular(8),
               child: Row(
                 children: [
@@ -126,32 +135,41 @@ class LocalTalkCard extends ConsumerWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+                InkWell(
+                  key: Key('localTalkCommentButton_${post.id}'),
+                  onTap: () => showLocalTalkCommentsBottomSheet(
+                    context,
+                    postId: post.id,
+                    postTitle: post.title,
                   ),
-                  decoration: BoxDecoration(
-                    color: AppColors.brand.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.mode_comment_outlined,
-                        size: 15,
-                        color: AppColors.brand,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${post.repliesCount} replies',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.brand.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.mode_comment_outlined,
+                          size: 15,
                           color: AppColors.brand,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 5),
+                        Text(
+                          '${post.repliesCount} replies',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.brand,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const Spacer(),
@@ -166,6 +184,7 @@ class LocalTalkCard extends ConsumerWidget {
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

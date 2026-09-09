@@ -232,14 +232,22 @@ async def test_be_ward_v2_01_rep_performance_fields(
         )
     escalated_ids = [
         await _seed_issue(
-            client, auth_headers, app, ward="Ward 45, Urban Central", category="water",
+            client,
+            auth_headers,
+            app,
+            ward="Ward 45, Urban Central",
+            category="water",
             status="escalated",
         )
         for _ in range(3)
     ]
     resolved_ids = [
         await _seed_issue(
-            client, auth_headers, app, ward="Ward 45, Urban Central", category="lighting",
+            client,
+            auth_headers,
+            app,
+            ward="Ward 45, Urban Central",
+            category="lighting",
             status="resolved",
         )
         for _ in range(4)
@@ -267,9 +275,7 @@ async def test_be_ward_v2_01_rep_performance_fields(
 
 
 @pytest.mark.asyncio
-async def test_be_ward_v2_02_no_rep_edge(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_ward_v2_02_no_rep_edge(app: typing.Any, client: httpx.AsyncClient) -> None:
     """Ward without a representative: assigned_representative is None."""
     await _seed_ward(app, slug="ward-45-urban-central", name="Ward 45, Urban Central")
 
@@ -279,9 +285,7 @@ async def test_be_ward_v2_02_no_rep_edge(
 
 
 @pytest.mark.asyncio
-async def test_be_ward_v2_03_empty_ward_edge(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_ward_v2_03_empty_ward_edge(app: typing.Any, client: httpx.AsyncClient) -> None:
     """Empty ward: zero issues, zero rate, empty lists, no representative."""
     await _seed_ward(app, slug="empty-ward-v2", name="Empty Ward V2")
 
@@ -296,9 +300,7 @@ async def test_be_ward_v2_03_empty_ward_edge(
 
 
 @pytest.mark.asyncio
-async def test_be_ward_v2_04_rep_zero_division(
-    app: typing.Any, client: httpx.AsyncClient
-) -> None:
+async def test_be_ward_v2_04_rep_zero_division(app: typing.Any, client: httpx.AsyncClient) -> None:
     """Rep assigned to a ward with zero issues: no division-by-zero crash.
 
     response_rate_pct must be 0.0 and every performance count must be 0.
@@ -328,12 +330,20 @@ async def test_be_ward_v2_05_seed_idempotent_and_coordinates(
     """
     for _ in range(2):
         await _seed_ward(
-            app, slug="ward-45-urban-central", name="Ward 45, Urban Central",
-            code="W-45", lat=19.1136, lng=72.8697,
+            app,
+            slug="ward-45-urban-central",
+            name="Ward 45, Urban Central",
+            code="W-45",
+            lat=19.1136,
+            lng=72.8697,
         )
         await _seed_ward(
-            app, slug="ward-12-metro-corridor", name="Ward 12, Metro Corridor",
-            code="W-12", lat=19.0760, lng=72.8777,
+            app,
+            slug="ward-12-metro-corridor",
+            name="Ward 12, Metro Corridor",
+            code="W-12",
+            lat=19.0760,
+            lng=72.8777,
         )
 
     async with app.state.database.session_factory() as session:

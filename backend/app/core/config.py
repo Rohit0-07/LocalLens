@@ -136,23 +136,45 @@ class Settings(BaseSettings):
             if b:
                 data["s3_bucket"] = b
         if not data.get("s3_region"):
-            r = os.getenv("LOCALLENS_S3_REGION") or os.getenv("S3_REGION") or os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION")
+            r = (
+                os.getenv("LOCALLENS_S3_REGION")
+                or os.getenv("S3_REGION")
+                or os.getenv("AWS_REGION")
+                or os.getenv("AWS_DEFAULT_REGION")
+            )
             if r:
                 data["s3_region"] = r
         if not data.get("s3_endpoint_url"):
-            e = os.getenv("LOCALLENS_S3_ENDPOINT_URL") or os.getenv("S3_ENDPOINT_URL") or os.getenv("AWS_S3_ENDPOINT_URL") or os.getenv("AWS_ENDPOINT_URL")
+            e = (
+                os.getenv("LOCALLENS_S3_ENDPOINT_URL")
+                or os.getenv("S3_ENDPOINT_URL")
+                or os.getenv("AWS_S3_ENDPOINT_URL")
+                or os.getenv("AWS_ENDPOINT_URL")
+            )
             if e:
                 data["s3_endpoint_url"] = e
         if not data.get("s3_access_key_id"):
-            ak = os.getenv("LOCALLENS_S3_ACCESS_KEY_ID") or os.getenv("S3_ACCESS_KEY_ID") or os.getenv("AWS_ACCESS_KEY_ID")
+            ak = (
+                os.getenv("LOCALLENS_S3_ACCESS_KEY_ID")
+                or os.getenv("S3_ACCESS_KEY_ID")
+                or os.getenv("AWS_ACCESS_KEY_ID")
+            )
             if ak:
                 data["s3_access_key_id"] = ak
         if not data.get("s3_secret_access_key"):
-            sk = os.getenv("LOCALLENS_S3_SECRET_ACCESS_KEY") or os.getenv("S3_SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET_ACCESS_KEY")
+            sk = (
+                os.getenv("LOCALLENS_S3_SECRET_ACCESS_KEY")
+                or os.getenv("S3_SECRET_ACCESS_KEY")
+                or os.getenv("AWS_SECRET_ACCESS_KEY")
+            )
             if sk:
                 data["s3_secret_access_key"] = sk
         if not data.get("s3_public_base_url"):
-            pb = os.getenv("LOCALLENS_S3_PUBLIC_BASE_URL") or os.getenv("S3_PUBLIC_BASE_URL") or os.getenv("MEDIA_BASE_URL")
+            pb = (
+                os.getenv("LOCALLENS_S3_PUBLIC_BASE_URL")
+                or os.getenv("S3_PUBLIC_BASE_URL")
+                or os.getenv("MEDIA_BASE_URL")
+            )
             if pb:
                 data["s3_public_base_url"] = pb
         if not data.get("media_base_url"):

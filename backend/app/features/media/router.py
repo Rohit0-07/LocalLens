@@ -129,9 +129,7 @@ async def upload_media(
 )
 async def delete_media(media_id: str, db: SessionDep, user: CurrentUser) -> MediaDeleteOut:
     if getattr(user, "is_guest", False):
-        raise AppError(
-            "Sign in required to delete media", status_code=403, code="guest_restricted"
-        )
+        raise AppError("Sign in required to delete media", status_code=403, code="guest_restricted")
     media = await service.delete_media_record(db, media_id, user.id)
     if media is None:
         raise HTTPException(status_code=404, detail="Media not found")

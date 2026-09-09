@@ -11,6 +11,8 @@ import '../../../../core/router/route_paths.dart';
 import '../../../../core/storage/local_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/media_url.dart';
+import '../../../../core/utils/relative_time.dart';
+import '../../../../core/utils/string_formatters.dart';
 import '../../../compose/data/media_service.dart';
 import '../../../compose/presentation/compose_providers.dart';
 import '../../../feed/domain/issue.dart';
@@ -702,16 +704,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           );
                         }
 
-                        return GridView.builder(
+                        return ListView.separated(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 3,
-                                crossAxisSpacing: 4,
-                                mainAxisSpacing: 4,
-                              ),
                           itemCount: issues.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 10),
                           itemBuilder: (context, index) {
                             final issue = issues[index];
                             return _UserIssueGridTile(
@@ -1147,99 +1145,243 @@ class _UserIssueGridTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final categoryColor = AppColors.categoryColorFor(issue.category);
+    final categorySurface = AppColors.categorySurfaceFor(
+      issue.category,
+      isDark: isDark,
+    );
+    final hasMedia =
+        issue.mediaUrls.isNotEmpty && issue.mediaUrls.first.isNotEmpty;
 
-    return GestureDetector(
+    return Card(
       key: Key('userIssueItem_${issue.id}'),
-      onTap: onTap,
-      onLongPress: onDelete,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (issue.mediaUrls.isNotEmpty && issue.mediaUrls.first.isNotEmpty)
-              Image.network(
-                resolveMediaUrl(issue.mediaUrls.first),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    _gridFallback(theme, colorScheme, categoryColor),
-                loadingBuilder: (context, child, progress) => progress == null
-                    ? child
-                    : _gridFallback(theme, colorScheme, categoryColor),
-              )
-            else
-              _gridFallback(theme, colorScheme, categoryColor),
-            Positioned(
-              left: 4,
-              top: 4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      issue.isResolved
-                          ? Icons.check_circle
-                          : Icons.pending_outlined,
-                      size: 11,
-                      color: issue.isResolved
-                          ? const Color(0xFF4CAF50)
-                          : Colors.amberAccent,
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+          width: 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top Badge Row: Category, Status, Time, Delete
+              Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: categorySurface,
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    const SizedBox(width: 3),
-                    Text(
-                      issue.isResolved ? 'RESOLVED' : 'ACTIVE',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.flag_outlined, size: 12, color: categoryColor),
+                        const SizedBox(width: 4),
+                        Text(
+                          StringFormatters.humanize(issue.category).toUpperCase(),
+                          style: TextStyle(
+                            color: categoryColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: issue.isResolved
+                          ? const Color(0xFF4CAF50).withValues(alpha: 0.15)
+                          : Colors.amber.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          issue.isResolved
+                              ? Icons.check_circle
+                              : Icons.pending_outlined,
+                          size: 11,
+                          color: issue.isResolved
+                              ? const Color(0xFF4CAF50)
+                              : Colors.amber.shade800,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          issue.isResolved ? 'RESOLVED' : 'ACTIVE',
+                          style: TextStyle(
+                            color: issue.isResolved
+                                ? const Color(0xFF4CAF50)
+                                : Colors.amber.shade800,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    formatRelativeTime(issue.createdAt),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                    ),
+                  ),
+                  if (onDelete != null) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      key: Key('deleteIssue_${issue.id}'),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      color: colorScheme.error,
+                      tooltip: 'Delete issue',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: onDelete,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Title, Description and Media Thumbnail
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          issue.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            height: 1.25,
+                          ),
+                        ),
+                        if (issue.description.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            issue.description,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (hasMedia) ...[
+                    const SizedBox(width: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 72,
+                        height: 72,
+                        child: Image.network(
+                          resolveMediaUrl(issue.mediaUrls.first),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            color: categoryColor.withValues(alpha: 0.12),
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              size: 24,
+                              color: categoryColor,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
-            ),
-            if (onDelete != null)
-              Positioned(
-                right: 4,
-                top: 4,
-                child: GestureDetector(
-                  key: Key('deleteIssue_${issue.id}'),
-                  onTap: onDelete,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.delete_outline,
-                      size: 11,
-                      color: Colors.white,
+
+              const SizedBox(height: 10),
+
+              // Bottom Meta: Ward, Upvotes, Comments, Chevron
+              Row(
+                children: [
+                  Icon(
+                    Icons.location_on_outlined,
+                    size: 13,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 3),
+                  Expanded(
+                    child: Text(
+                      issue.ward,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
-                ),
+                  Icon(
+                    Icons.thumb_up_outlined,
+                    size: 13,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    '${issue.upvotesCount}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Icon(
+                    Icons.mode_comment_outlined,
+                    size: 13,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    '${issue.commentsCount}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_right,
+                    size: 16,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
               ),
-          ],
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _gridFallback(
-    ThemeData theme,
-    ColorScheme colorScheme,
-    Color categoryColor,
-  ) {
-    return Container(
-      color: categoryColor.withValues(alpha: 0.18),
-      alignment: Alignment.center,
-      child: Icon(Icons.flag_outlined, size: 26, color: categoryColor),
     );
   }
 }

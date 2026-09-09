@@ -31,6 +31,40 @@ class LocalTalkPost {
     this.authorId,
   });
 
+  LocalTalkPost copyWith({
+    int? id,
+    String? wardSlug,
+    String? authorName,
+    String? title,
+    String? body,
+    String? topic,
+    int? repliesCount,
+    double? latitude,
+    double? longitude,
+    DateTime? createdAt,
+    List<String>? mediaUrls,
+    String? imageUrl,
+    String? videoUrl,
+    int? authorId,
+  }) {
+    return LocalTalkPost(
+      id: id ?? this.id,
+      wardSlug: wardSlug ?? this.wardSlug,
+      authorName: authorName ?? this.authorName,
+      title: title ?? this.title,
+      body: body ?? this.body,
+      topic: topic ?? this.topic,
+      repliesCount: repliesCount ?? this.repliesCount,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      createdAt: createdAt ?? this.createdAt,
+      mediaUrls: mediaUrls ?? this.mediaUrls,
+      imageUrl: imageUrl ?? this.imageUrl,
+      videoUrl: videoUrl ?? this.videoUrl,
+      authorId: authorId ?? this.authorId,
+    );
+  }
+
   factory LocalTalkPost.fromJson(Map<String, dynamic> json) {
     final rawMedia = json['media_urls'] as List<dynamic>?;
     final mediaList = rawMedia?.map((e) => e.toString()).toList() ?? const <String>[];

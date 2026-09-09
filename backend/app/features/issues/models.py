@@ -26,9 +26,7 @@ if TYPE_CHECKING:
 class Issue(Base):
     __tablename__ = "issues"
 
-    __table_args__ = (
-        Index("ix_issues_latitude_longitude", "latitude", "longitude"),
-    )
+    __table_args__ = (Index("ix_issues_latitude_longitude", "latitude", "longitude"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(100))
@@ -46,7 +44,9 @@ class Issue(Base):
     is_shielded: Mapped[bool] = mapped_column(default=False)
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     flag_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    reporter_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
+    reporter_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), index=True, nullable=True
+    )
     media_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     media_urls: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -66,7 +66,10 @@ class Issue(Base):
     quorum_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     assigned_representative_id: Mapped[str | None] = mapped_column(
-        String(255), ForeignKey("representative_profiles.id", ondelete="SET NULL"), nullable=True, index=True
+        String(255),
+        ForeignKey("representative_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     resolved_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     resolution_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -146,9 +149,7 @@ class ModerationAudit(Base):
 class Comment(Base):
     __tablename__ = "comments"
 
-    __table_args__ = (
-        Index("ix_comments_author_id_created_at", "author_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_comments_author_id_created_at", "author_id", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id"), index=True)
@@ -166,9 +167,7 @@ class Comment(Base):
 class Upvote(Base):
     __tablename__ = "upvotes"
 
-    __table_args__ = (
-        UniqueConstraint("issue_id", "user_id", name="uq_upvotes_issue_user"),
-    )
+    __table_args__ = (UniqueConstraint("issue_id", "user_id", name="uq_upvotes_issue_user"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id"), index=True)
@@ -181,9 +180,7 @@ class Upvote(Base):
 class QuorumVote(Base):
     __tablename__ = "quorum_votes"
 
-    __table_args__ = (
-        UniqueConstraint("issue_id", "user_id", name="uq_quorum_votes_issue_user"),
-    )
+    __table_args__ = (UniqueConstraint("issue_id", "user_id", name="uq_quorum_votes_issue_user"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     issue_id: Mapped[int] = mapped_column(ForeignKey("issues.id"), index=True)
@@ -200,9 +197,7 @@ class QuorumVote(Base):
 class UpvoteRateLimit(Base):
     __tablename__ = "upvote_rate_limits"
 
-    __table_args__ = (
-        Index("ix_upvote_rate_limits_user_id_created_at", "user_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_upvote_rate_limits_user_id_created_at", "user_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)

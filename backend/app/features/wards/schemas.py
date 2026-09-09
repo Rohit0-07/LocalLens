@@ -1,4 +1,3 @@
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.fields import UTCDateTime
@@ -16,7 +15,9 @@ class AssignedRepresentativeOut(RepresentativeMetricsOut):
     title: str = Field(..., description="Designated title, e.g. Ward Representative")
     department: str | None = Field(default="all", description="Department/category handled")
     handle: str | None = Field(default=None, description="Username/account handle")
-    is_unclaimed: bool = Field(default=False, description="Whether this is an unclaimed dummy handle")
+    is_unclaimed: bool = Field(
+        default=False, description="Whether this is an unclaimed dummy handle"
+    )
     is_verified: bool = Field(default=True, description="Whether representative is verified")
     contact_email: str | None = Field(default=None, description="Contact email")
     contact_phone: str | None = Field(default=None, description="Contact phone")
@@ -78,6 +79,7 @@ class LocalTalkPostOut(BaseModel):
 
     id: int
     ward_slug: str
+    author_id: int | None = None
     author_name: str
     title: str
     body: str

@@ -39,7 +39,9 @@ class TokenResponse(BaseModel):
 
 class ProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
-    username: str | None = Field(default=None, min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9_.]+$")
+    username: str | None = Field(
+        default=None, min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9_.]+$"
+    )
     date_of_birth: date | None = None
     photo_url: str | None = Field(default=None, max_length=500)
     bio: str | None = Field(default=None, max_length=200)

@@ -88,4 +88,13 @@ class StringFormatters {
     if (ward == null || ward.trim().isEmpty) return 'Ward';
     return humanize(ward);
   }
+
+  /// Converts a ward name or code (e.g. "Ward 45, Urban Central") into its URL-friendly slug ("ward-45-urban-central").
+  static String toWardSlug(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    final s = raw.toLowerCase().replaceAll(RegExp(r'[^\w\s-]'), '').replaceAll(RegExp(r'[\s,]+'), '-');
+    final cleaned = s.replaceAll(RegExp(r'^-+|-+$'), '');
+    return cleaned.isNotEmpty ? cleaned : raw.trim();
+  }
 }
+

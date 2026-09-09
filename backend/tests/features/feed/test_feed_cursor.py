@@ -51,7 +51,9 @@ async def test_feed_keyset_does_not_drop_same_timestamp_items(
 
     # Second page using cursor from first
     cursor1 = f"{first_created}|{first_id}"
-    second = await client.get("/api/v1/feed", params={"type": "issue", "limit": 1, "cursor": cursor1})
+    second = await client.get(
+        "/api/v1/feed", params={"type": "issue", "limit": 1, "cursor": cursor1}
+    )
     assert second.status_code == 200
     second_items = second.json()
     assert len(second_items) == 1
@@ -61,7 +63,9 @@ async def test_feed_keyset_does_not_drop_same_timestamp_items(
     # Third page
     second_created = second_items[0]["created_at"]
     cursor2 = f"{second_created}|{second_id}"
-    third = await client.get("/api/v1/feed", params={"type": "issue", "limit": 1, "cursor": cursor2})
+    third = await client.get(
+        "/api/v1/feed", params={"type": "issue", "limit": 1, "cursor": cursor2}
+    )
     assert third.status_code == 200
     third_items = third.json()
     assert len(third_items) == 1
@@ -73,7 +77,9 @@ async def test_feed_keyset_does_not_drop_same_timestamp_items(
 
     # Bare ISO cursor (no id) should still return items strictly before timestamp (i.e. none in this setup, since all share same ts)
     # So using only iso should return 0 because all items are at same ts and strict < excludes them
-    bare = await client.get("/api/v1/feed", params={"type": "issue", "limit": 10, "cursor": first_created})
+    bare = await client.get(
+        "/api/v1/feed", params={"type": "issue", "limit": 10, "cursor": first_created}
+    )
     assert bare.status_code == 200
     # bare cursor with no id should not include any of the 3 (since they are all at same ts)
     bare_ids = {i["id"] for i in bare.json()}
@@ -97,7 +103,13 @@ async def test_list_issues_near_keyset_directly(app, client: httpx.AsyncClient, 
     async with app.state.database.session_factory() as session:
         # First fetch: no cursor -> gets all 3 ordered desc (id desc)
         all_items = await list_issues_near(
-            session, latitude=19.1136, longitude=72.8697, radius_km=5, status_filter=None, limit=10, offset=0
+            session,
+            latitude=19.1136,
+            longitude=72.8697,
+            radius_km=5,
+            status_filter=None,
+            limit=10,
+            offset=0,
         )
         # Filter to only our 3 ids (other seeded issues may exist but have different ts)
         our = [it for it in all_items if it.id in ids]

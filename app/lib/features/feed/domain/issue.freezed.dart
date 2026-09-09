@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AssignedAuthority {
 
- String get id;@JsonKey(name: 'official_name') String get officialName; String get title; String get ward; String get department; String? get handle;@JsonKey(name: 'is_unclaimed') bool get isUnclaimed;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'contact_email') String? get contactEmail;@JsonKey(name: 'contact_phone') String? get contactPhone;
+ String get id;@JsonKey(name: 'user_id') int? get userId;@JsonKey(name: 'official_name') String get officialName; String get title; String get ward; String get department; String? get handle;@JsonKey(name: 'is_unclaimed') bool get isUnclaimed;@JsonKey(name: 'is_verified') bool get isVerified;@JsonKey(name: 'contact_email') String? get contactEmail;@JsonKey(name: 'contact_phone') String? get contactPhone;
 /// Create a copy of AssignedAuthority
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -29,16 +29,16 @@ $AssignedAuthorityCopyWith<AssignedAuthority> get copyWith => _$AssignedAuthorit
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AssignedAuthority&&(identical(other.id, id) || other.id == id)&&(identical(other.officialName, officialName) || other.officialName == officialName)&&(identical(other.title, title) || other.title == title)&&(identical(other.ward, ward) || other.ward == ward)&&(identical(other.department, department) || other.department == department)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.isUnclaimed, isUnclaimed) || other.isUnclaimed == isUnclaimed)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.contactEmail, contactEmail) || other.contactEmail == contactEmail)&&(identical(other.contactPhone, contactPhone) || other.contactPhone == contactPhone));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AssignedAuthority&&(identical(other.id, id) || other.id == id)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.officialName, officialName) || other.officialName == officialName)&&(identical(other.title, title) || other.title == title)&&(identical(other.ward, ward) || other.ward == ward)&&(identical(other.department, department) || other.department == department)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.isUnclaimed, isUnclaimed) || other.isUnclaimed == isUnclaimed)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.contactEmail, contactEmail) || other.contactEmail == contactEmail)&&(identical(other.contactPhone, contactPhone) || other.contactPhone == contactPhone));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,officialName,title,ward,department,handle,isUnclaimed,isVerified,contactEmail,contactPhone);
+int get hashCode => Object.hash(runtimeType,id,userId,officialName,title,ward,department,handle,isUnclaimed,isVerified,contactEmail,contactPhone);
 
 @override
 String toString() {
-  return 'AssignedAuthority(id: $id, officialName: $officialName, title: $title, ward: $ward, department: $department, handle: $handle, isUnclaimed: $isUnclaimed, isVerified: $isVerified, contactEmail: $contactEmail, contactPhone: $contactPhone)';
+  return 'AssignedAuthority(id: $id, userId: $userId, officialName: $officialName, title: $title, ward: $ward, department: $department, handle: $handle, isUnclaimed: $isUnclaimed, isVerified: $isVerified, contactEmail: $contactEmail, contactPhone: $contactPhone)';
 }
 
 
@@ -49,7 +49,7 @@ abstract mixin class $AssignedAuthorityCopyWith<$Res>  {
   factory $AssignedAuthorityCopyWith(AssignedAuthority value, $Res Function(AssignedAuthority) _then) = _$AssignedAuthorityCopyWithImpl;
 @useResult
 $Res call({
- String id,@JsonKey(name: 'official_name') String officialName, String title, String ward, String department, String? handle,@JsonKey(name: 'is_unclaimed') bool isUnclaimed,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'contact_email') String? contactEmail,@JsonKey(name: 'contact_phone') String? contactPhone
+ String id,@JsonKey(name: 'user_id') int? userId,@JsonKey(name: 'official_name') String officialName, String title, String ward, String department, String? handle,@JsonKey(name: 'is_unclaimed') bool isUnclaimed,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'contact_email') String? contactEmail,@JsonKey(name: 'contact_phone') String? contactPhone
 });
 
 
@@ -66,10 +66,11 @@ class _$AssignedAuthorityCopyWithImpl<$Res>
 
 /// Create a copy of AssignedAuthority
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? officialName = null,Object? title = null,Object? ward = null,Object? department = null,Object? handle = freezed,Object? isUnclaimed = null,Object? isVerified = null,Object? contactEmail = freezed,Object? contactPhone = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? userId = freezed,Object? officialName = null,Object? title = null,Object? ward = null,Object? department = null,Object? handle = freezed,Object? isUnclaimed = null,Object? isVerified = null,Object? contactEmail = freezed,Object? contactPhone = freezed,}) {
   return _then(AssignedAuthority(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,officialName: null == officialName ? _self.officialName : officialName // ignore: cast_nullable_to_non_nullable
+as String,userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
+as int?,officialName: null == officialName ? _self.officialName : officialName // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,ward: null == ward ? _self.ward : ward // ignore: cast_nullable_to_non_nullable
 as String,department: null == department ? _self.department : department // ignore: cast_nullable_to_non_nullable
@@ -163,10 +164,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'official_name')  String officialName,  String title,  String ward,  String department,  String? handle, @JsonKey(name: 'is_unclaimed')  bool isUnclaimed, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'contact_email')  String? contactEmail, @JsonKey(name: 'contact_phone')  String? contactPhone)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'user_id')  int? userId, @JsonKey(name: 'official_name')  String officialName,  String title,  String ward,  String department,  String? handle, @JsonKey(name: 'is_unclaimed')  bool isUnclaimed, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'contact_email')  String? contactEmail, @JsonKey(name: 'contact_phone')  String? contactPhone)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AssignedAuthority() when $default != null:
-return $default(_that.id,_that.officialName,_that.title,_that.ward,_that.department,_that.handle,_that.isUnclaimed,_that.isVerified,_that.contactEmail,_that.contactPhone);case _:
+return $default(_that.id,_that.userId,_that.officialName,_that.title,_that.ward,_that.department,_that.handle,_that.isUnclaimed,_that.isVerified,_that.contactEmail,_that.contactPhone);case _:
   return orElse();
 
 }
@@ -184,10 +185,10 @@ return $default(_that.id,_that.officialName,_that.title,_that.ward,_that.departm
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'official_name')  String officialName,  String title,  String ward,  String department,  String? handle, @JsonKey(name: 'is_unclaimed')  bool isUnclaimed, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'contact_email')  String? contactEmail, @JsonKey(name: 'contact_phone')  String? contactPhone)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id, @JsonKey(name: 'user_id')  int? userId, @JsonKey(name: 'official_name')  String officialName,  String title,  String ward,  String department,  String? handle, @JsonKey(name: 'is_unclaimed')  bool isUnclaimed, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'contact_email')  String? contactEmail, @JsonKey(name: 'contact_phone')  String? contactPhone)  $default,) {final _that = this;
 switch (_that) {
 case _AssignedAuthority():
-return $default(_that.id,_that.officialName,_that.title,_that.ward,_that.department,_that.handle,_that.isUnclaimed,_that.isVerified,_that.contactEmail,_that.contactPhone);case _:
+return $default(_that.id,_that.userId,_that.officialName,_that.title,_that.ward,_that.department,_that.handle,_that.isUnclaimed,_that.isVerified,_that.contactEmail,_that.contactPhone);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -204,10 +205,10 @@ return $default(_that.id,_that.officialName,_that.title,_that.ward,_that.departm
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'official_name')  String officialName,  String title,  String ward,  String department,  String? handle, @JsonKey(name: 'is_unclaimed')  bool isUnclaimed, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'contact_email')  String? contactEmail, @JsonKey(name: 'contact_phone')  String? contactPhone)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id, @JsonKey(name: 'user_id')  int? userId, @JsonKey(name: 'official_name')  String officialName,  String title,  String ward,  String department,  String? handle, @JsonKey(name: 'is_unclaimed')  bool isUnclaimed, @JsonKey(name: 'is_verified')  bool isVerified, @JsonKey(name: 'contact_email')  String? contactEmail, @JsonKey(name: 'contact_phone')  String? contactPhone)?  $default,) {final _that = this;
 switch (_that) {
 case _AssignedAuthority() when $default != null:
-return $default(_that.id,_that.officialName,_that.title,_that.ward,_that.department,_that.handle,_that.isUnclaimed,_that.isVerified,_that.contactEmail,_that.contactPhone);case _:
+return $default(_that.id,_that.userId,_that.officialName,_that.title,_that.ward,_that.department,_that.handle,_that.isUnclaimed,_that.isVerified,_that.contactEmail,_that.contactPhone);case _:
   return null;
 
 }
@@ -219,10 +220,11 @@ return $default(_that.id,_that.officialName,_that.title,_that.ward,_that.departm
 @JsonSerializable()
 
 class _AssignedAuthority implements AssignedAuthority {
-  const _AssignedAuthority({required this.id, @JsonKey(name: 'official_name') required this.officialName, required this.title, required this.ward, this.department = 'all', this.handle, @JsonKey(name: 'is_unclaimed') this.isUnclaimed = false, @JsonKey(name: 'is_verified') this.isVerified = true, @JsonKey(name: 'contact_email') this.contactEmail, @JsonKey(name: 'contact_phone') this.contactPhone});
+  const _AssignedAuthority({required this.id, @JsonKey(name: 'user_id') this.userId, @JsonKey(name: 'official_name') required this.officialName, required this.title, required this.ward, this.department = 'all', this.handle, @JsonKey(name: 'is_unclaimed') this.isUnclaimed = false, @JsonKey(name: 'is_verified') this.isVerified = true, @JsonKey(name: 'contact_email') this.contactEmail, @JsonKey(name: 'contact_phone') this.contactPhone});
   factory _AssignedAuthority.fromJson(Map<String, dynamic> json) => _$AssignedAuthorityFromJson(json);
 
 @override final  String id;
+@override@JsonKey(name: 'user_id') final  int? userId;
 @override@JsonKey(name: 'official_name') final  String officialName;
 @override final  String title;
 @override final  String ward;
@@ -246,16 +248,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AssignedAuthority&&(identical(other.id, id) || other.id == id)&&(identical(other.officialName, officialName) || other.officialName == officialName)&&(identical(other.title, title) || other.title == title)&&(identical(other.ward, ward) || other.ward == ward)&&(identical(other.department, department) || other.department == department)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.isUnclaimed, isUnclaimed) || other.isUnclaimed == isUnclaimed)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.contactEmail, contactEmail) || other.contactEmail == contactEmail)&&(identical(other.contactPhone, contactPhone) || other.contactPhone == contactPhone));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AssignedAuthority&&(identical(other.id, id) || other.id == id)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.officialName, officialName) || other.officialName == officialName)&&(identical(other.title, title) || other.title == title)&&(identical(other.ward, ward) || other.ward == ward)&&(identical(other.department, department) || other.department == department)&&(identical(other.handle, handle) || other.handle == handle)&&(identical(other.isUnclaimed, isUnclaimed) || other.isUnclaimed == isUnclaimed)&&(identical(other.isVerified, isVerified) || other.isVerified == isVerified)&&(identical(other.contactEmail, contactEmail) || other.contactEmail == contactEmail)&&(identical(other.contactPhone, contactPhone) || other.contactPhone == contactPhone));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,officialName,title,ward,department,handle,isUnclaimed,isVerified,contactEmail,contactPhone);
+int get hashCode => Object.hash(runtimeType,id,userId,officialName,title,ward,department,handle,isUnclaimed,isVerified,contactEmail,contactPhone);
 
 @override
 String toString() {
-  return 'AssignedAuthority(id: $id, officialName: $officialName, title: $title, ward: $ward, department: $department, handle: $handle, isUnclaimed: $isUnclaimed, isVerified: $isVerified, contactEmail: $contactEmail, contactPhone: $contactPhone)';
+  return 'AssignedAuthority(id: $id, userId: $userId, officialName: $officialName, title: $title, ward: $ward, department: $department, handle: $handle, isUnclaimed: $isUnclaimed, isVerified: $isVerified, contactEmail: $contactEmail, contactPhone: $contactPhone)';
 }
 
 
@@ -266,7 +268,7 @@ abstract mixin class _$AssignedAuthorityCopyWith<$Res> implements $AssignedAutho
   factory _$AssignedAuthorityCopyWith(_AssignedAuthority value, $Res Function(_AssignedAuthority) _then) = __$AssignedAuthorityCopyWithImpl;
 @override @useResult
 $Res call({
- String id,@JsonKey(name: 'official_name') String officialName, String title, String ward, String department, String? handle,@JsonKey(name: 'is_unclaimed') bool isUnclaimed,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'contact_email') String? contactEmail,@JsonKey(name: 'contact_phone') String? contactPhone
+ String id,@JsonKey(name: 'user_id') int? userId,@JsonKey(name: 'official_name') String officialName, String title, String ward, String department, String? handle,@JsonKey(name: 'is_unclaimed') bool isUnclaimed,@JsonKey(name: 'is_verified') bool isVerified,@JsonKey(name: 'contact_email') String? contactEmail,@JsonKey(name: 'contact_phone') String? contactPhone
 });
 
 
@@ -283,10 +285,11 @@ class __$AssignedAuthorityCopyWithImpl<$Res>
 
 /// Create a copy of AssignedAuthority
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? officialName = null,Object? title = null,Object? ward = null,Object? department = null,Object? handle = freezed,Object? isUnclaimed = null,Object? isVerified = null,Object? contactEmail = freezed,Object? contactPhone = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? userId = freezed,Object? officialName = null,Object? title = null,Object? ward = null,Object? department = null,Object? handle = freezed,Object? isUnclaimed = null,Object? isVerified = null,Object? contactEmail = freezed,Object? contactPhone = freezed,}) {
   return _then(_AssignedAuthority(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
-as String,officialName: null == officialName ? _self.officialName : officialName // ignore: cast_nullable_to_non_nullable
+as String,userId: freezed == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
+as int?,officialName: null == officialName ? _self.officialName : officialName // ignore: cast_nullable_to_non_nullable
 as String,title: null == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String,ward: null == ward ? _self.ward : ward // ignore: cast_nullable_to_non_nullable
 as String,department: null == department ? _self.department : department // ignore: cast_nullable_to_non_nullable

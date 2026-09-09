@@ -1,4 +1,3 @@
-
 from app.core.fields import UTCDateTime
 from pydantic import BaseModel, ConfigDict
 

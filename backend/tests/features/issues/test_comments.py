@@ -51,6 +51,8 @@ async def test_post_top_level_comment_success(
     assert data["content"] == "This issue is very dangerous at night."
     assert "created_at" in data
     assert data["is_author"] is True
+    assert data["user_id"] is not None
+    assert data["author_id"] is not None
     assert data.get("replies") == []
 
 
@@ -120,6 +122,8 @@ async def test_get_comments_threaded_structure(
     top_comment = next((c for c in comments if c["id"] == c1_id), None)
     assert top_comment is not None
     assert top_comment["is_author"] is True
+    assert top_comment["user_id"] is not None
+    assert top_comment["author_id"] is not None
     assert len(top_comment["replies"]) == 1
     assert top_comment["replies"][0]["content"] == "Reply to top-level comment 1"
     assert top_comment["replies"][0]["is_author"] is False

@@ -7,6 +7,7 @@ part 'issue.g.dart';
 abstract class AssignedAuthority with _$AssignedAuthority {
   const factory AssignedAuthority({
     required String id,
+    @JsonKey(name: 'user_id') int? userId,
     @JsonKey(name: 'official_name') required String officialName,
     required String title,
     required String ward,

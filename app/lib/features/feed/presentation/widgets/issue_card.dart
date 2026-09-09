@@ -14,7 +14,7 @@ import '../../../../shared/widgets/media_preview_widget.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../auth/presentation/auth_providers.dart';
 import '../../../auth/presentation/widgets/guest_guard.dart';
-import '../../../issue_detail/presentation/widgets/comments_section.dart';
+import '../../../issue_detail/presentation/widgets/comments_sheet.dart';
 import '../../../issues/presentation/widgets/flag_issue_dialog.dart';
 import '../../domain/feed_item.dart';
 import '../../domain/issue.dart';
@@ -41,116 +41,6 @@ class IssueCard extends ConsumerWidget {
     'sewage': Icons.water_rounded,
     'other': Icons.flag_outlined,
   };
-
-  void _showCommentsModal(BuildContext context, Issue activeIssue) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.75,
-        minChildSize: 0.4,
-        maxChildSize: 0.95,
-        expand: false,
-        builder: (_, scrollController) => SafeArea(
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom,
-            ),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              activeIssue.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.categorySurfaceFor(
-                                      activeIssue.category,
-                                      isDark: Theme.of(ctx).brightness ==
-                                          Brightness.dark,
-                                    ),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    StringFormatters.humanize(activeIssue.category).toUpperCase(),
-                                    style: TextStyle(
-                                      color: AppColors.categoryColorFor(
-                                        activeIssue.category,
-                                      ),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    activeIssue.ward,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(ctx)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: Theme.of(ctx)
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        tooltip: 'View Full Issue',
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          context.push(
-                            RoutePaths.issueDetailFor(activeIssue.id),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: scrollController,
-                    child: CommentsSection(issueId: activeIssue.id),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -194,24 +84,30 @@ class IssueCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: InkWell(
-                      key: Key('issueCardReporter_${activeIssue.id}'),
-                      onTap: () =>
-                          openReporterProfile(context, ref, activeIssue.reporterId),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Row(
-                        children: [
-                          _CleanAvatar(
+                    child: Row(
+                      children: [
+                        InkWell(
+                          key: Key('issueCardReporter_${activeIssue.id}'),
+                          onTap: () => openReporterProfile(
+                              context, ref, activeIssue.reporterId),
+                          borderRadius: BorderRadius.circular(8),
+                          child: _CleanAvatar(
                             isAnonymous: isAnonymous,
                             reporterName: activeIssue.reporterLabel,
                             photoUrl: activeIssue.reporterPhotoUrl,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              InkWell(
+                                onTap: () => openReporterProfile(
+                                    context, ref, activeIssue.reporterId),
+                                borderRadius: BorderRadius.circular(4),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Flexible(
                                       child: Text(
@@ -235,74 +131,93 @@ class IssueCard extends ConsumerWidget {
                                     ],
                                   ],
                                 ),
-                                const SizedBox(height: 2),
-                                Row(
-                                  key: Key('issueHeaderMeta_${activeIssue.id}'),
-                                  children: [
-                                    Icon(
-                                      categoryIcon,
-                                      size: 13,
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                key: Key('issueHeaderMeta_${activeIssue.id}'),
+                                children: [
+                                  Icon(
+                                    categoryIcon,
+                                    size: 13,
+                                    color: categoryColor,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    StringFormatters.humanize(activeIssue.category).toUpperCase(),
+                                    style: TextStyle(
                                       color: categoryColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.4,
                                     ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      StringFormatters.humanize(activeIssue.category).toUpperCase(),
-                                      style: TextStyle(
-                                        color: categoryColor,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.4,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '•',
-                                      style: TextStyle(
-                                        color: colorScheme.onSurfaceVariant,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Icon(
-                                      Icons.location_on_outlined,
-                                      size: 12,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '•',
+                                    style: TextStyle(
                                       color: colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
                                     ),
-                                    const SizedBox(width: 2),
-                                    Flexible(
-                                      child: Text(
-                                        activeIssue.ward,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: colorScheme.onSurfaceVariant,
-                                          fontSize: 12,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: InkWell(
+                                      key: Key('issueCardWardLink_${activeIssue.id}'),
+                                      onTap: () => context.push(
+                                        RoutePaths.wardDetailFor(
+                                          StringFormatters.toWardSlug(activeIssue.ward),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '•',
-                                      style: TextStyle(
-                                        color: colorScheme.onSurfaceVariant,
-                                        fontSize: 12,
+                                      borderRadius: BorderRadius.circular(4),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.location_on_outlined,
+                                            size: 12,
+                                            color: colorScheme.primary,
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Flexible(
+                                            child: Text(
+                                              activeIssue.ward,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: colorScheme.primary,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                decoration: TextDecoration.underline,
+                                                decorationColor: colorScheme.primary.withValues(alpha: 0.5),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      formatRelativeTime(activeIssue.createdAt),
-                                      style: TextStyle(
-                                        color: colorScheme.onSurfaceVariant,
-                                        fontSize: 12,
-                                      ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '•',
+                                    style: TextStyle(
+                                      color: colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
                                     ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    formatRelativeTime(activeIssue.createdAt),
+                                    style: TextStyle(
+                                      color: colorScheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                   PopupMenuButton<String>(
@@ -517,7 +432,11 @@ class IssueCard extends ConsumerWidget {
                       issueId: activeIssue.id,
                       count: activeIssue.commentsCount,
                     ),
-                    onTap: () => _showCommentsModal(context, activeIssue),
+                    onTap: () => showCommentsBottomSheet(
+                      context,
+                      issueId: activeIssue.id,
+                      title: activeIssue.title,
+                    ),
                   ),
                   const Spacer(),
                   SocialAction(

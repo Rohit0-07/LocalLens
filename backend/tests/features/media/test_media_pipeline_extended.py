@@ -141,9 +141,7 @@ async def test_media_location_fuzzing(client: AsyncClient, auth_headers: dict[st
 
 
 @pytest.mark.asyncio
-async def test_media_upload_invalid_format(
-    client: AsyncClient, auth_headers: dict[str, str]
-):
+async def test_media_upload_invalid_format(client: AsyncClient, auth_headers: dict[str, str]):
     """Test 400 error on non-image file uploads or corrupted payload."""
     # Empty request
     res_empty = await client.post("/api/v1/media/upload", json={}, headers=auth_headers)

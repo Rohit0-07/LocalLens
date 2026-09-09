@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/router/route_paths.dart';
 import '../../../rep_dashboard/domain/official_response.dart';
 
 class OfficialResponseCard extends StatelessWidget {
@@ -14,6 +16,8 @@ class OfficialResponseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final effectiveUserId =
+        response.userId ?? int.tryParse(response.representativeId);
 
     return Card(
       key: Key('officialResponseCard_${response.issueId}'),
@@ -41,40 +45,96 @@ class OfficialResponseCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    response.officialName,
-                    key: const Key('officialResponseTitle'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                if (response.statusUpdate != null && response.statusUpdate!.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      response.statusUpdate!,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onPrimaryContainer,
+            InkWell(
+              key: Key('officialResponseAuthor_${response.id}'),
+              onTap: effectiveUserId != null
+                  ? () => context.push(RoutePaths.publicProfileFor(effectiveUserId))
+                  : null,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor:
+                          colorScheme.primary.withValues(alpha: 0.15),
+                      child: Text(
+                        response.officialName.isNotEmpty
+                            ? response.officialName
+                                .substring(0, 1)
+                                .toUpperCase()
+                            : 'R',
+                        style: TextStyle(
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            if (response.title.isNotEmpty || response.ward.isNotEmpty)
-              Text(
-                '${response.title} • ${response.ward}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  response.officialName,
+                                  key: const Key('officialResponseTitle'),
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.verified,
+                                color: colorScheme.primary,
+                                size: 16,
+                              ),
+                            ],
+                          ),
+                          if (response.title.isNotEmpty ||
+                              response.ward.isNotEmpty)
+                            Text(
+                              '${response.title} • ${response.ward}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (response.statusUpdate != null &&
+                        response.statusUpdate!.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          response.statusUpdate!,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
               ),
+            ),
             const SizedBox(height: 8),
             Text(
               response.message,

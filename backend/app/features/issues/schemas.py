@@ -81,6 +81,7 @@ class AssignedAuthorityOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    user_id: int | None = None
     official_name: str
     title: str
     ward: str
@@ -280,6 +281,8 @@ class CommentResponse(BaseModel):
     content: str
     created_at: UTCDateTime
     is_author: bool = False
+    user_id: int | None = None
+    author_id: int | None = None
     replies: list["CommentResponse"] = Field(default_factory=list)
 
 

@@ -63,13 +63,9 @@ def _utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def build_search_blob(
-    *, title: str, description: str, category: str, ward: str
-) -> str:
+def build_search_blob(*, title: str, description: str, category: str, ward: str) -> str:
     """Lowercased, space-joined text indexed by `/search` (F-08)."""
-    return " ".join(
-        part for part in (title, description, category, ward) if part
-    ).lower()
+    return " ".join(part for part in (title, description, category, ward) if part).lower()
 
 
 def _loaded_reporter(issue: Issue) -> User | None:
@@ -145,7 +141,11 @@ def reporter_identity_for(issue: Issue) -> tuple[str | None, str | None]:
     reporter = _loaded_reporter(issue)
     if reporter is None:
         return None, None
-    name = getattr(reporter, "display_name", None) or getattr(reporter, "username", None) or _masked_identity(issue)
+    name = (
+        getattr(reporter, "display_name", None)
+        or getattr(reporter, "username", None)
+        or _masked_identity(issue)
+    )
     photo = getattr(reporter, "photo_url", None)
     return (name or None, photo or None)
 
@@ -193,7 +193,9 @@ def to_issue_out(
         except Exception:
             media_urls_list = [raw_urls]
 
-    media_url = getattr(issue, "media_url", None) or (media_urls_list[0] if media_urls_list else None)
+    media_url = getattr(issue, "media_url", None) or (
+        media_urls_list[0] if media_urls_list else None
+    )
     video_url = getattr(issue, "video_url", None)
     if media_url and media_url not in media_urls_list:
         media_urls_list.insert(0, media_url)
@@ -205,13 +207,17 @@ def to_issue_out(
         reporter_id_val = issue.reporter_id
 
     assigned_rep_out = None
-    if "assigned_representative" in issue.__dict__ and issue.__dict__["assigned_representative"] is not None:
+    if (
+        "assigned_representative" in issue.__dict__
+        and issue.__dict__["assigned_representative"] is not None
+    ):
         rep_obj = issue.__dict__["assigned_representative"]
         user_handle = None
         if "user" in rep_obj.__dict__ and rep_obj.__dict__["user"] is not None:
             user_handle = rep_obj.__dict__["user"].username
         assigned_rep_out = AssignedAuthorityOut(
             id=rep_obj.id,
+            user_id=getattr(rep_obj, "user_id", None),
             official_name=rep_obj.official_name,
             title=rep_obj.title,
             ward=rep_obj.ward,
@@ -331,7 +337,11 @@ async def create_issue(
     rep_rows = list((await session.execute(rep_stmt)).scalars().all())
     if rep_rows:
         matched_rep = next(
-            (r for r in rep_rows if r.department and r.department.lower() == payload.category.lower()),
+            (
+                r
+                for r in rep_rows
+                if r.department and r.department.lower() == payload.category.lower()
+            ),
             None,
         )
         if not matched_rep:
@@ -455,9 +465,7 @@ async def delete_issue(
     if issue is None:
         return None
     if issue.reporter_id != user_id:
-        raise AppError(
-            "Not authorized to delete this issue", status_code=403, code="forbidden"
-        )
+        raise AppError("Not authorized to delete this issue", status_code=403, code="forbidden")
     issue.is_hidden = True
     await session.commit()
     await session.refresh(issue)
@@ -594,7 +602,9 @@ async def vote_quorum(
         await session.commit()
     except IntegrityError:
         await session.rollback()
-        raise AppError("Already voted on this quorum", status_code=400, code="already_voted") from None
+        raise AppError(
+            "Already voted on this quorum", status_code=400, code="already_voted"
+        ) from None
     return await _reloaded_issue(session, issue_id)
 
 
@@ -631,7 +641,9 @@ async def create_win_for_issue(session: AsyncSession, issue: Issue) -> Win:
         return existing_win
 
     credits_list = []
-    if issue.is_anonymous:
+    if issue.resolved_by:
+        credits_list.append(f"Resolved by {issue.resolved_by}")
+    elif issue.is_anonymous:
         credits_list.append("Anonymous Citizen")
     else:
         credits_list.append("Verified Citizen")
@@ -642,15 +654,15 @@ async def create_win_for_issue(session: AsyncSession, issue: Issue) -> Win:
     before_url = None
     from app.features.media.models import Media
 
-    media_stmt = (
-        select(Media)
-        .where(Media.issue_id == issue.id)
-        .order_by(Media.created_at.asc())
-    )
+    media_stmt = select(Media).where(Media.issue_id == issue.id).order_by(Media.created_at.asc())
     media_res = await session.execute(media_stmt)
     first_media = media_res.scalars().first()
     if first_media:
         before_url = first_media.url
+    elif issue.media_url:
+        before_url = issue.media_url
+    elif issue.media_urls:
+        before_url = issue.media_urls[0]
 
     after_url = issue.resolution_proof
 
@@ -785,8 +797,7 @@ async def evaluate_all_escalations(session: AsyncSession) -> int:
             Issue.status.in_(
                 ["unacknowledged", "open", "under_review", "acknowledged", "escalating"]
             ),
-            func.coalesce(Issue.acknowledged_at, Issue.created_at)
-            <= now - timedelta(days=7),
+            func.coalesce(Issue.acknowledged_at, Issue.created_at) <= now - timedelta(days=7),
         )
         .values(status="forwarded")
         .execution_options(synchronize_session=False)
@@ -801,9 +812,10 @@ async def evaluate_all_escalations(session: AsyncSession) -> int:
         .values(status="escalating", escalated_at=func.coalesce(Issue.escalated_at, now))
         .execution_options(synchronize_session=False)
     )
-    count = cast(CursorResult[Any], forward_res).rowcount + cast(
-        CursorResult[Any], escalate_res
-    ).rowcount
+    count = (
+        cast(CursorResult[Any], forward_res).rowcount
+        + cast(CursorResult[Any], escalate_res).rowcount
+    )
     if count > 0:
         await session.commit()
     return int(count)
@@ -815,15 +827,17 @@ async def upvote_issue(
     user_id: int,
     latitude: float,
     longitude: float,
+    is_admin: bool = False,
 ) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
         raise AppError("Issue not found", status_code=404, code="not_found")
 
     # Proximity check
-    dist_km = haversine_km(latitude, longitude, issue.latitude, issue.longitude)
-    if dist_km > 5.0:
-        raise AppError("Must be within 5 km to upvote", status_code=400, code="out_of_radius")
+    if not is_admin:
+        dist_km = haversine_km(latitude, longitude, issue.latitude, issue.longitude)
+        if dist_km > 5.0:
+            raise AppError("Must be within 5 km to upvote", status_code=400, code="out_of_radius")
 
     # Rate limiting check: max 5 upvotes per 10 minutes
     ten_mins_ago = _utc_now() - timedelta(minutes=10)
@@ -855,7 +869,9 @@ async def upvote_issue(
         await session.commit()
     except IntegrityError:
         await session.rollback()
-        raise AppError("Already upvoted this issue", status_code=400, code="already_upvoted") from None
+        raise AppError(
+            "Already upvoted this issue", status_code=400, code="already_upvoted"
+        ) from None
     return await _reloaded_issue(session, issue_id)
 
 
@@ -946,6 +962,8 @@ async def post_comment(
         content=comment.content,
         created_at=comment.created_at,
         is_author=True,
+        user_id=comment.author_id,
+        author_id=comment.author_id,
         replies=[],
     )
 
@@ -982,6 +1000,8 @@ async def get_comments(
             content=c.content,
             created_at=c.created_at,
             is_author=is_author,
+            user_id=c.author_id,
+            author_id=c.author_id,
             replies=[],
         )
         comments_map[c.id] = c_resp
@@ -1037,9 +1057,9 @@ async def delete_comment(
 
     deleted_count = len(ids_to_delete)
     await session.execute(
-        delete(Comment).where(Comment.id.in_(ids_to_delete)).execution_options(
-            synchronize_session=False
-        )
+        delete(Comment)
+        .where(Comment.id.in_(ids_to_delete))
+        .execution_options(synchronize_session=False)
     )
 
     issue.comments_count = max(0, (issue.comments_count or 0) - deleted_count)
@@ -1153,9 +1173,7 @@ async def get_flagged_queue(
     flags_by_issue: dict[int, list[Flag]] = {}
     if issue_ids:
         flags_stmt = (
-            select(Flag)
-            .where(Flag.issue_id.in_(issue_ids))
-            .order_by(Flag.created_at.desc())
+            select(Flag).where(Flag.issue_id.in_(issue_ids)).order_by(Flag.created_at.desc())
         )
         for flag in (await db.execute(flags_stmt)).scalars():
             flags_by_issue.setdefault(flag.issue_id, []).append(flag)
@@ -1301,7 +1319,11 @@ async def admin_reassign_issue(
         rep_rows = list((await session.execute(rep_stmt)).scalars().all())
         if rep_rows:
             matched_rep = next(
-                (r for r in rep_rows if r.department and r.department.lower() == issue.category.lower()),
+                (
+                    r
+                    for r in rep_rows
+                    if r.department and r.department.lower() == issue.category.lower()
+                ),
                 None,
             )
             if not matched_rep:
@@ -1331,9 +1353,9 @@ async def get_issue_timeline(
         .options(
             selectinload(Issue.reporter),
             selectinload(Issue.assigned_representative).selectinload(RepresentativeProfile.user),
-            selectinload(Issue.official_responses).selectinload(
-                OfficialResponse.representative
-            ).selectinload(RepresentativeProfile.user),
+            selectinload(Issue.official_responses)
+            .selectinload(OfficialResponse.representative)
+            .selectinload(RepresentativeProfile.user),
         )
         .where(Issue.id == issue_id)
     )
@@ -1386,11 +1408,19 @@ async def get_issue_timeline(
     # Event 3: Official Responses / Acknowledgments
     for resp in issue.official_responses:
         rep_name = resp.representative.official_name if resp.representative else "Ward Authority"
-        rep_handle = resp.representative.user.username if resp.representative and resp.representative.user else None
+        rep_handle = (
+            resp.representative.user.username
+            if resp.representative and resp.representative.user
+            else None
+        )
         events.append(
             IssueTimelineEventOut(
-                event_type="acknowledged" if resp.status_update == "acknowledged" else "official_response",
-                title="Official Response" if resp.status_update != "acknowledged" else "Acknowledged by Authority",
+                event_type="acknowledged"
+                if resp.status_update == "acknowledged"
+                else "official_response",
+                title="Official Response"
+                if resp.status_update != "acknowledged"
+                else "Acknowledged by Authority",
                 description=resp.message,
                 actor_name=rep_name,
                 actor_handle=rep_handle,

@@ -162,7 +162,10 @@ async def get_multi_type_feed(
         return parsed
 
     def _get_sort_tuple(item: dict[str, Any]) -> tuple[datetime, int]:
-        return (get_sort_key(item), int(item.get("id", 0)) if isinstance(item.get("id"), int) else 0)
+        return (
+            get_sort_key(item),
+            int(item.get("id", 0)) if isinstance(item.get("id"), int) else 0,
+        )
 
     items.sort(key=_get_sort_tuple, reverse=True)
 
