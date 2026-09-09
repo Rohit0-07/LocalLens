@@ -1,0 +1,98 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F01 Core Shell & Infra — Flutter App Shell",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "bootstrap",
+        "label": "Bootstrap & infrastructure",
+        "focus": ["coldStart", "mainInit", "localLensApp", "appInfra", "coreProviders"],
+        "note": "Cold start through Hive init into the composed AppInfrastructure."
+      },
+      {
+        "id": "shell-routing",
+        "label": "Shell routing & dock",
+        "focus": ["redirectGate", "shellRoute", "socialDock", "branchNav", "activeScreen"],
+        "note": "GoRouter guard into StatefulShellRoute and bottom dock navigation."
+      },
+      {
+        "id": "cross-cutting",
+        "label": "Providers & guest bar",
+        "focus": ["coreProviders", "appInfra", "socialDock", "guestBar"],
+        "note": "Theme/network providers and guest-only chrome."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "user", "label": "User" },
+    { "id": "router", "label": "Router" },
+    { "id": "shell", "label": "Shell" },
+    { "id": "providers", "label": "Providers" },
+    { "id": "storage", "label": "Storage" }
+  ],
+  "nodes": [
+    { "id": "coldStart", "lane": "user", "col": 0, "type": "external", "label": "Cold Start", "sublabel": "tap LocalLens", "width": 110 },
+    { "id": "mainInit", "lane": "storage", "col": 0, "type": "database", "label": "main.dart", "sublabel": "Hive init + handlers", "tag": "ProviderScope", "width": 132 },
+    { "id": "coreProviders", "lane": "providers", "col": 1, "type": "backend", "label": "Core Providers", "sublabel": "theme + locale + network", "width": 132 },
+    { "id": "localLensApp", "lane": "shell", "col": 1, "type": "frontend", "label": "LocalLensApp", "sublabel": "app.dart router", "width": 132 },
+    { "id": "appInfra", "lane": "shell", "col": 2, "type": "frontend", "label": "AppInfrastructure", "sublabel": "ErrorBoundary + banners + Sync", "width": 140 },
+    { "id": "redirectGate", "lane": "router", "col": 2, "type": "backend", "label": "Router redirect", "sublabel": "onboarding / auth / deeplink", "tag": "go_router", "width": 132 },
+    { "id": "shellRoute", "lane": "router", "col": 3, "type": "frontend", "label": "StatefulShellRoute", "sublabel": "indexedStack 4 branches", "tag": "Feed/Map/Reels/Profile", "width": 132 },
+    { "id": "socialDock", "lane": "shell", "col": 3, "type": "frontend", "label": "_SocialDock", "sublabel": "dock + FAB Create", "tag": "4 tabs + center", "width": 132 },
+    { "id": "branchNav", "lane": "router", "col": 4, "type": "backend", "label": "Branch Nav", "sublabel": "goBranch(index)", "width": 132 },
+    { "id": "activeScreen", "lane": "shell", "col": 5, "type": "frontend", "label": "Active Screen", "sublabel": "Feed / Map / Reels / Profile", "width": 132 },
+    { "id": "guestBar", "lane": "shell", "col": 4, "type": "frontend", "label": "GuestSessionBar", "sublabel": "banner + Sign in CTA", "tag": "guest only", "width": 132 }
+  ],
+  "mainPath": ["coldStart", "mainInit", "localLensApp", "appInfra", "redirectGate", "shellRoute", "socialDock", "branchNav", "activeScreen"],
+  "edges": [
+    { "from": "coldStart", "to": "mainInit", "label": "launch" },
+    { "from": "mainInit", "to": "localLensApp", "label": "runApp" },
+    { "from": "localLensApp", "to": "appInfra", "label": "builder" },
+    { "from": "appInfra", "to": "redirectGate", "label": "routerProvider" },
+    { "from": "redirectGate", "to": "shellRoute", "label": "authorized → /feed" },
+    { "from": "shellRoute", "to": "socialDock", "label": "hosts" },
+    { "from": "socialDock", "to": "branchNav", "label": "tap tab" },
+    { "from": "branchNav", "to": "activeScreen", "label": "goBranch" },
+    { "from": "coreProviders", "to": "localLensApp", "label": "theme + locale", "variant": "dashed" },
+    { "from": "coreProviders", "to": "appInfra", "label": "networkStatus", "variant": "dashed" },
+    { "from": "socialDock", "to": "guestBar", "label": "isGuest", "variant": "dashed", "role": "branch" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Main Shell Spine",
+      "items": [
+        "main.dart:8-13 WidgetsFlutterBinding + LocalStore.init() + _installGlobalErrorHandlers + ProviderScope (app/lib/main.dart)",
+        "app.dart:11-36 LocalLensApp watches routerProvider / themeModeProvider / appLocaleProvider → MaterialApp.router builder AppInfrastructure",
+        "AppInfrastructure: ErrorBoundary wraps child + OfflineSyncWorker + OfflineBanner + ToastOverlay (app/lib/core/feedback/app_infrastructure.dart)",
+        "StatefulShellRoute.indexedStack 4 branches: Feed (/feed) / Map (/map) / Reels (/reels) / Profile (/profile) — app/lib/core/router/app_router.dart:46-88",
+        "_SocialDock: bottom dock 4 tabs + central FAB Create (add_rounded) → sheet Report Issue / Start Talk (app_router.dart:387-541)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Deviation — 5 tabs vs 4+FAB (bug)",
+      "items": [
+        "Expected: design spec called for 5 equal bottom tabs",
+        "Actual: ships 4 tabs (Feed, Map, Reels, Profile) + center FAB Create (key createDockButton) — app_router.dart:387-541",
+        "Impact: low design drift — navigation IA differs, central action emphasized; spec/ticket should be updated or restored to 5 tabs",
+        "Evidence: StatefulShellBranch ×4 + _SocialDock central GestureDetector; FAB opens _openCreateSheet → compose or GuestGuard",
+        "File: diagrams/bugs/f01-core-shell-infra-bug.md (tracked separately)"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Evidence & Plumbing",
+      "items": [
+        "ThemeMode: buildAppTheme(light/dark) ColorScheme.fromSeed(seed 0xFF4F46E5) + ThemeModeController Hive theme_mode light/dark/system (app/lib/core/theme/app_theme.dart, theme_provider.dart)",
+        "connectivity_plus → connectivity.dart:10-29 PluginConnectivitySource → networkStatusProvider StreamProvider<NetworkStatus> → OfflineBanner watches valueOrNull == offline",
+        "Hive boxes: session / drafts / rep_cache / flagged_issues / ward_cache — LocalStore (app/lib/core/storage/local_store.dart) + has_completed_onboarding + getString/setString",
+        "ShimmerLoading: ShaderMask LinearGradient sweep base skeletonBase/highlight (app/lib/shared/widgets/shimmer_loading.dart:5-98) — skeletonBase #E2E8F0 / dark #262626",
+        "Redirect: locallens:// legacy hosts talk/rep/win/notice → /feed + path-form /talk/* etc. + onboarding gate has_completed_onboarding + auth gate session==null → /onboarding → /sign-in (app_router.dart:93-142)"
+      ]
+    }
+  ]
+}

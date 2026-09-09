@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "F01 — Core Shell & Infra (Backend)",
+    "subtitle": "FastAPI factory → /api/v1 aggregation → feature routers → deps → service → DB",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Rohit0-07/LocalLens.git",
+      "revision": "60b8ea6c9402fb9af5ea2c49bedd87b5ca952cec"
+    },
+    "views": [
+      {
+        "id": "main-path",
+        "label": "Main request path",
+        "focus": ["client", "fastapi", "apirouter", "features", "service", "db"],
+        "note": "One obvious path: request → router → deps → service → models → DB."
+      },
+      {
+        "id": "plumbing",
+        "label": "Core plumbing",
+        "focus": ["fastapi", "security", "deps", "health", "infra"],
+        "note": "Plumbing around the request path: config, JWT/HMAC, deps, health, Alembic/seed."
+      }
+    ],
+    "legend": {
+      "mode": "auto"
+    }
+  },
+  "components": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Client",
+      "sublabel": "Browser / Mobile",
+      "pos": [40, 320],
+      "size": [120, 60]
+    },
+    {
+      "id": "fastapi",
+      "type": "backend",
+      "label": "FastAPI Factory",
+      "sublabel": "backend/app/main.py",
+      "tag": "create_app()",
+      "pos": [200, 320],
+      "size": [160, 64],
+      "sources": [
+        { "path": "backend/app/main.py", "label": "create_app" }
+      ]
+    },
+    {
+      "id": "apirouter",
+      "type": "backend",
+      "label": "API Router",
+      "sublabel": "/api/v1",
+      "pos": [400, 320],
+      "size": [160, 64],
+      "sources": [
+        { "path": "backend/app/api/router.py", "line": 1, "end_line": 47, "label": "api_router" }
+      ]
+    },
+    {
+      "id": "features",
+      "type": "backend",
+      "label": "Feature Routers",
+      "sublabel": "11 routers",
+      "tag": "auth/issues/feed/...",
+      "pos": [600, 320],
+      "size": [170, 64],
+      "sources": [
+        { "path": "backend/app/api/router.py", "line": 34, "end_line": 47, "label": "include_router" }
+      ]
+    },
+    {
+      "id": "service",
+      "type": "backend",
+      "label": "Service Layer",
+      "sublabel": "service.py",
+      "pos": [810, 320],
+      "size": [150, 64]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Primary DB",
+      "sublabel": "async SQLAlchemy",
+      "tag": "SQLite / Postgres",
+      "pos": [1010, 320],
+      "size": [160, 64],
+      "sources": [
+        { "path": "backend/app/core/database.py", "label": "Database" }
+      ]
+    },
+    {
+      "id": "security",
+      "type": "security",
+      "label": "Security & Errors",
+      "sublabel": "JWT + HMAC + AppError",
+      "pos": [200, 170],
+      "size": [160, 64],
+      "sources": [
+        { "path": "backend/app/core/security.py", "label": "JWT/HMAC" },
+        { "path": "backend/app/core/exceptions.py", "label": "AppError" }
+      ]
+    },
+    {
+      "id": "deps",
+      "type": "backend",
+      "label": "Dependencies",
+      "sublabel": "SessionDep · SettingsDep",
+      "pos": [400, 170],
+      "size": [160, 64],
+      "sources": [
+        { "path": "backend/app/api/deps.py", "label": "SessionDep" }
+      ]
+    },
+    {
+      "id": "health",
+      "type": "backend",
+      "label": "Health",
+      "sublabel": "GET /health",
+      "tag": "SELECT 1 ping",
+      "pos": [600, 170],
+      "size": [150, 64],
+      "sources": [
+        { "path": "backend/app/api/health.py", "label": "GET /health" }
+      ]
+    },
+    {
+      "id": "infra",
+      "type": "cloud",
+      "label": "Infra & Seed",
+      "sublabel": "config + Alembic + sync",
+      "tag": "make sync-db",
+      "pos": [1010, 170],
+      "size": [180, 64],
+      "sources": [
+        { "path": "backend/app/core/config.py", "label": "Settings" },
+        { "path": "backend/app/core/data_sync.py", "label": "data_sync" }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "FastAPI Service — backend/app",
+      "wraps": ["fastapi", "apirouter", "features", "service", "deps", "health", "security"],
+      "pad": 16
+    },
+    {
+      "kind": "region",
+      "label": "Persistence & Infra",
+      "wraps": ["db", "infra"],
+      "pad": 14
+    }
+  ],
+  "connections": [
+    { "id": "client-to-fastapi", "from": "client", "to": "fastapi", "label": "HTTPS", "variant": "emphasis" },
+    { "id": "fastapi-to-apirouter", "from": "fastapi", "to": "apirouter", "variant": "emphasis" },
+    { "id": "apirouter-to-features", "from": "apirouter", "to": "features", "variant": "emphasis" },
+    { "id": "features-to-service", "from": "features", "to": "service", "label": "call service", "variant": "emphasis", "labelDy": 58 },
+    { "id": "service-to-db", "from": "service", "to": "db", "label": "SQLAlchemy async", "variant": "emphasis", "labelDy": 58 },
+    { "id": "security-to-fastapi", "from": "security", "to": "fastapi", "variant": "security", "fromSide": "bottom", "toSide": "top" },
+    { "id": "apirouter-to-deps", "from": "apirouter", "to": "deps", "variant": "dashed", "fromSide": "top", "toSide": "bottom" },
+    { "id": "features-to-health", "from": "features", "to": "health", "variant": "dashed", "fromSide": "top", "toSide": "bottom" },
+    { "id": "infra-to-db", "from": "infra", "to": "db", "variant": "dashed", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Main path — request → router → deps → service → DB",
+      "items": [
+        "Request → FastAPI create_app() in backend/app/main.py: CORS allow_origins *, security header X-Content-Type-Options nosniff, handlers AppError + RequestValidationError, lifespan dev create_all + run_startup_sync vs prod Alembic only",
+        "Router aggregation backend/app/api/router.py prefix /api/v1: health, /auth, /users/{id}, /issues + wins + admin, /feed, /notifications, /search, /representatives, /gamification, /wards, /geo — plus media_router separately at /api/v1/media in main.py",
+        "Deps per-request app/api/deps.py: get_session → AsyncSession from Database.session_factory, get_app_settings → Settings, get_current_user/OptionalUser → JWT decode HS256 + guest: prefix + User + is_banned 403",
+        "Service layer per feature (service.py) owns business logic; routers are thin transport, services talk to SQLAlchemy models",
+        "Models → DB: async SQLAlchemy 2 + async_sessionmaker, SQLite StaticPool for :memory:, Postgres normalized via _normalize_database_url; Base.metadata.create_all in dev, Alembic versions/ (14 revisions) in prod",
+        "Response path: service result → router → JSON (AppError envelope on failure)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Checks & stop conditions — verified, no blocking backend bug",
+      "items": [
+        "Verified all evidence files exist and are wired: main.py, api/router.py:1-47 covers 11 feature mounts, core/*.py all present, deps.py + health.py present",
+        "No missing wiring: media_router mounted in main.py prefix /api/v1/media matches bug-free separation; flag_rate_limiter shared via app.state.flag_rate_limiter",
+        "Operational caveat (not a bug): stale SQLite DB after new migration → OperationalError no such column — fix via make backend (auto alembic upgrade) or uv run alembic upgrade head; dev create_all only helps empty DB",
+        "Rate limiter safety: SlidingWindowRateLimiter._MAX_TRACKED_KEYS=10k with lazy eviction prevents memory growth; thread Lock used (sync, not async) — acceptable as timing-only",
+        "Health is best-effort: GET /health always returns 200 ok even if SELECT 1 fails, keeping LB happy during deploys"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Evidence — files inspected for this diagram",
+      "items": [
+        "backend/app/main.py: create_app, lifespan, CORSMiddleware, 4 SlidingWindowRateLimiters + flag_rate_limiter, app_error_handler, X-Content-Type-Options",
+        "backend/app/api/router.py:1-47: api_router /api/v1 with health, auth, users, issues, wins, feed, admin, notifications, search, representatives, gamification, wards, geo",
+        "backend/app/core/config.py: Settings normalization postgres→asyncpg, sqlite→aiosqlite, CORS parsing, S3/media_dir aliases, production secret validation",
+        "backend/app/core/database.py: Database engine + session_factory, _is_sqlite_url, create_all/drop_all/dispose, StaticPool for :memory:",
+        "backend/app/core/exceptions.py: AppError(message,status_code,code) → JSON {detail,code,error_code}, validation_error_handler special-cases /geo/ → invalid_coordinates",
+        "backend/app/core/security.py: bcrypt truncate 72B, create/decode JWT HS256 7d TTL, derive_anonymous_identity + derive_anon_id HMAC-SHA256 anon_<16hex>",
+        "backend/app/core/ratelimit.py: SlidingWindowRateLimiter sliding window deque + eviction; logging.py configure_logging",
+        "backend/app/core/data_sync.py: TRACKED_TABLES 17 in FK order, sync.sql INSERT ON CONFLICT DO UPDATE, media bundling, export/apply/run_startup_sync, make sync-export/sync-db",
+        "backend/app/api/deps.py: SessionDep/SettingsDep/CurrentUser/OptionalUser, Bearer JWT + guest, banned check; health.py GET /health best-effort SELECT 1",
+        "backend/seed.py → seed/data/*.json (12 files) + alembic/versions/* (14 revisions) + data_migrations/sync.sql"
+      ]
+    }
+  ]
+}

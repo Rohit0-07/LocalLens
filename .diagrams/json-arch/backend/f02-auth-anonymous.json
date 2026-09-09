@@ -1,0 +1,110 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F02 — Auth & Anonymous Identity — Backend",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "views": [
+      {
+        "id": "happy-otp",
+        "label": "OTP happy path",
+        "focus": ["client_app", "req_otp", "verify_otp", "jwt_issue", "anon_hmac", "token_resp", "me_profile"],
+        "note": "Phone → OTP request → verify → JWT + HMAC anon_id → TokenResponse → GET /me."
+      },
+      {
+        "id": "guest-branch",
+        "label": "Guest entry",
+        "focus": ["client_app", "guest_login", "token_resp", "me_profile"],
+        "note": "Guest bypasses OTP, mints guest:uuid JWT directly."
+      },
+      {
+        "id": "storage-evidence",
+        "label": "Storage & limits",
+        "focus": ["svc_request", "otp_store", "svc_verify", "master_code"],
+        "note": "OTP hashing, TTL 5m, bcrypt 72B truncate, 5-attempt cap, rate limits."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "client", "label": "Client" },
+    { "id": "router", "label": "Router" },
+    { "id": "service", "label": "Service" },
+    { "id": "db", "label": "DB" },
+    { "id": "security", "label": "Security" }
+  ],
+  "phases": [
+    { "id": "request", "label": "Request OTP", "fromCol": 0, "toCol": 1 },
+    { "id": "verify", "label": "Verify + mint", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "token", "label": "Token + identity", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "otp_storage", "label": "OTP persistence", "lane": "db", "fromCol": 1, "toCol": 2, "variant": "dashed" },
+    { "id": "token_mint", "label": "Token minting", "lane": "security", "fromCol": 3, "toCol": 4, "variant": "security" }
+  ],
+  "mainPath": ["client_app", "req_otp", "verify_otp", "jwt_issue", "anon_hmac", "token_resp", "me_profile"],
+  "nodes": [
+    { "id": "client_app", "lane": "client", "col": 0, "type": "external", "label": "Client App", "sublabel": "phone / email", "width": 116 },
+    { "id": "req_otp", "lane": "router", "col": 0, "type": "backend", "label": "POST /otp/request", "sublabel": "204 · SlidingWindow", "tag": "3 / 10 min", "width": 134 },
+    { "id": "svc_request", "lane": "service", "col": 1, "type": "backend", "label": "request_otp()", "sublabel": "generate + hash", "tag": "service.py:52", "width": 124 },
+    { "id": "otp_store", "lane": "db", "col": 1, "type": "database", "label": "OtpCode", "sublabel": "code_hash + expiry 5m", "tag": "otp_codes", "width": 124 },
+    { "id": "master_code", "lane": "security", "col": 1, "type": "security", "label": "Master 000000", "sublabel": "non-prod only", "tag": "config.py:220", "width": 118 },
+    { "id": "verify_otp", "lane": "router", "col": 2, "type": "backend", "label": "POST /otp/verify", "sublabel": "10 / 10 min", "tag": "/verify-otp alias", "width": 136 },
+    { "id": "svc_verify", "lane": "service", "col": 2, "type": "backend", "label": "verify_otp()", "sublabel": "bcrypt · expiry · 5 tries", "width": 134 },
+    { "id": "guest_login", "lane": "client", "col": 3, "type": "external", "label": "POST /guest", "sublabel": "guest:uuid → JWT", "tag": "no OTP", "width": 118 },
+    { "id": "jwt_issue", "lane": "security", "col": 3, "type": "security", "label": "create_access_token", "sublabel": "JWT HS256 · 7d TTL", "tag": "security.py:30", "width": 134 },
+    { "id": "anon_hmac", "lane": "security", "col": 4, "type": "security", "label": "derive_anon_id", "sublabel": "HMAC-SHA256 anon_16", "tag": "security.py:45", "width": 142 },
+    { "id": "token_resp", "lane": "router", "col": 4, "type": "backend", "label": "TokenResponse", "sublabel": "access_token + anon_id", "tag": "is_guest", "width": 130 },
+    { "id": "me_profile", "lane": "router", "col": 5, "type": "backend", "label": "GET /auth/me", "sublabel": "CurrentUser + stats", "width": 124 }
+  ],
+  "edges": [
+    { "from": "client_app", "to": "req_otp", "label": "phone / email", "variant": "emphasis" },
+    { "from": "req_otp", "to": "verify_otp", "label": "enter OTP", "variant": "emphasis" },
+    { "from": "verify_otp", "to": "jwt_issue", "label": "user → JWT 7d", "variant": "security" },
+    { "from": "jwt_issue", "to": "anon_hmac", "label": "HMAC anon_id", "variant": "security" },
+    { "from": "anon_hmac", "to": "token_resp", "variant": "security" },
+    { "from": "token_resp", "to": "me_profile", "label": "Bearer JWT", "variant": "emphasis" },
+    { "from": "req_otp", "to": "svc_request", "label": "service", "variant": "dashed" },
+    { "from": "svc_request", "to": "otp_store", "label": "hash + TTL 5m", "variant": "dashed" },
+    { "from": "verify_otp", "to": "svc_verify", "label": "service", "variant": "dashed" },
+    { "from": "otp_store", "to": "svc_verify", "label": "lookup + bcrypt", "variant": "dashed" },
+    { "from": "master_code", "to": "svc_request", "label": "master 000000", "variant": "dashed" },
+    { "from": "guest_login", "to": "token_resp", "label": "guest JWT", "variant": "dashed" },
+    { "from": "client_app", "to": "guest_login", "label": "skip OTP", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "One Happy Path — OTP to identity",
+      "items": [
+        "Client POST /auth/otp/request (3 / 10m, 204) → service request_otp hashes code and stores OtpCode with 5-min expiry",
+        "Client POST /auth/otp/verify (10 / 10m, alias /verify-otp) → service verify_otp checks expiry, bcrypt (72B truncate), 5-attempt cap",
+        "On success service finds or creates User (phone/email) then router mints JWT HS256 7d via create_access_token",
+        "Router derives anon HMAC via derive_anonymous_identity (HMAC-SHA256 anon_<16hex>) and returns TokenResponse (access_token + anonymous_identity/anon_id + is_guest)",
+        "Client presents Bearer JWT to GET /auth/me → CurrentUser dep decodes, derives anon_id again, merges stats"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Stop conditions & known gaps",
+      "items": [
+        "Rate limited: 429 rate_limited when SlidingWindowRateLimiter exceeds window; OTP invalid/expired returns otp_invalid",
+        "Failed bcrypt increments failed_attempts, deletes row after 5 tries; guest cannot PATCH /me (400 guest_restricted)",
+        "No refresh token — 7d access_token only, no rotation or revocation; client must re-OTP after expiry",
+        "No keychain / secure storage integration — token held in memory; no device binding or biometric gate in backend contract"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Evidence — files inspected",
+      "items": [
+        "backend/app/features/auth/router.py:49 request_otp 3/10m, 29 _check_otp_request_rate_limit, 39 _check_otp_verify_rate_limit 10/10m, 65 verify_otp alias /verify-otp, 92 guest, 113 /me",
+        "backend/app/features/auth/service.py:52 request_otp hash + delete + expires 5m, 106 verify_otp expiry + bcrypt + 5-attempt delete, 21 get_user_stats",
+        "backend/app/features/auth/models.py:13 User (phone/email/banned/ward), 50 OtpCode (phone/email/code_hash/failed_attempts/expires_at)",
+        "backend/app/core/security.py:30 create_access_token HS256 + 7d TTL, 40 decode_access_token, 45 derive_anonymous_identity HMAC-SHA256, 26 generate_otp 6-digit",
+        "backend/app/core/config.py:58 Settings anon_hmac_secret + jwt_secret, 220 otp_master_code defaults to 000000 in non-prod, production rejects it",
+        "backend/app/core/ratelimit.py: SlidingWindowRateLimiter sliding window deque + app.state attach in router"
+      ]
+    }
+  ]
+}

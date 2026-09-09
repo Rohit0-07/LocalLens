@@ -1,0 +1,97 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F03 Spatial & Geo — Backend Workflow",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "reverse-geocode",
+        "label": "Reverse-geocode path",
+        "focus": ["client", "reverseGeocode", "rateLimit", "wardsTable", "haversine", "geoResponse"],
+        "note": "Nearest ward by haversine centroid; outside radius returns Outside coverage."
+      },
+      {
+        "id": "map-pins",
+        "label": "Map-pins bbox path",
+        "focus": ["client", "mapPins", "bboxFilter", "issuesTable", "geoResponse"],
+        "note": "Bbox query with privacy and category/status filters, rate limited."
+      },
+      {
+        "id": "boundaries",
+        "label": "Ward boundaries + helpers",
+        "focus": ["wardsTable", "wardBoundaries", "bboxFilter", "haversine"],
+        "note": "Boundary ring fallback via derived octagon; geo helpers live in issues/geo.py."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "client", "label": "Client" },
+    { "id": "geoRouter", "label": "GeoRouter" },
+    { "id": "geoHelpers", "label": "Issues Geo Helpers" },
+    { "id": "wardsDb", "label": "Wards DB" }
+  ],
+  "phases": [
+    { "id": "intake", "label": "Intake", "fromCol": 0, "toCol": 1 },
+    { "id": "resolve", "label": "Resolve", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "respond", "label": "Respond", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "reverse_work", "label": "Reverse-geocode", "lane": "geoRouter", "fromCol": 1, "toCol": 2, "variant": "emphasis" },
+    { "id": "pin_work", "label": "Bbox pins", "lane": "geoRouter", "fromCol": 3, "toCol": 4, "variant": "dashed" },
+    { "id": "helper_promotion", "label": "Promoted helpers: issues/geo.py", "lane": "geoHelpers", "fromCol": 2, "toCol": 3, "variant": "emphasis" }
+  ],
+  "mainPath": ["client", "reverseGeocode", "rateLimit", "wardsTable", "haversine", "mapPins", "bboxFilter", "issuesTable", "geoResponse"],
+  "nodes": [
+    { "id": "client", "lane": "client", "col": 0, "type": "external", "label": "Client App", "sublabel": "Flutter / HTTP — no auth", "width": 150 },
+    { "id": "reverseGeocode", "lane": "geoRouter", "col": 1, "type": "backend", "label": "GET /geo/reverse-geocode", "sublabel": "lat,lng,radius 0.1–50", "tag": "router.py", "width": 168 },
+    { "id": "rateLimit", "lane": "geoRouter", "col": 2, "type": "security", "label": "SlidingWindow Limiter", "sublabel": "60 req /60s per IP", "tag": "429 rate_limit", "width": 152 },
+    { "id": "wardsTable", "lane": "wardsDb", "col": 2, "type": "database", "label": "Wards Table", "sublabel": "center_lat/lng, slug/code", "tag": "read-only SELECT", "width": 150 },
+    { "id": "haversine", "lane": "geoHelpers", "col": 3, "type": "backend", "label": "haversine_km()", "sublabel": "great-circle to centroids", "tag": "issues/geo.py", "width": 152 },
+    { "id": "mapPins", "lane": "geoRouter", "col": 3, "type": "backend", "label": "GET /geo/map-pins", "sublabel": "bbox min/max + filters", "tag": "bbox", "width": 152 },
+    { "id": "bboxFilter", "lane": "geoHelpers", "col": 4, "type": "backend", "label": "Bbox + Privacy Filter", "sublabel": "hidden/shielded + ilike", "tag": "bbox_statement", "width": 152 },
+    { "id": "issuesTable", "lane": "wardsDb", "col": 5, "type": "database", "label": "Issues Table", "sublabel": "lat/lng + privacy", "tag": "ordered desc", "width": 150 },
+    { "id": "wardBoundaries", "lane": "geoRouter", "col": 4, "type": "backend", "label": "GET /ward-boundaries", "sublabel": "ring or derived octagon", "tag": "derivedBoundaryRing", "width": 164 },
+    { "id": "geoResponse", "lane": "client", "col": 5, "type": "backend", "label": "Geo Response", "sublabel": "ward / pins / Outside", "width": 150 }
+  ],
+  "edges": [
+    { "from": "client", "to": "reverseGeocode", "label": "GET ?lat&lng&radius", "variant": "emphasis" },
+    { "from": "reverseGeocode", "to": "rateLimit", "bias": 0.35 },
+    { "from": "rateLimit", "to": "wardsTable", "label": "SELECT Ward rows", "variant": "default", "bias": 0.2 },
+    { "from": "wardsTable", "to": "haversine", "label": "centroids", "variant": "emphasis", "bias": 0.75 },
+    { "from": "haversine", "to": "mapPins", "label": "→ bbox pins", "variant": "default", "bias": 0.5 },
+    { "from": "mapPins", "to": "bboxFilter", "bias": 0.3 },
+    { "from": "bboxFilter", "to": "issuesTable", "label": "bbox WHERE", "variant": "emphasis", "bias": 0.65 },
+    { "from": "issuesTable", "to": "geoResponse", "label": "200 pins", "variant": "emphasis" },
+    { "from": "haversine", "to": "geoResponse", "label": "none ≤ radius", "variant": "security", "role": "branch", "bias": 0.2 }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Haversine Centroid Resolution",
+      "items": [
+        "reverse_geocode reads all Wards (one SELECT) + haversine_km per row — 6371km * 2*asin(sqrt(a))",
+        "Tie-break: first ward in table order when equidistant; radius inclusive ≤ radius_km",
+        "Rounding: round(distance, 1) bankers; always read-only, no writes, no auth"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Bbox Pins & Helpers",
+      "items": [
+        "get_map_pins bbox WHERE lat/lng between min/max + privacy: hidden excluded, shielded only if resolved",
+        "Category/status ilike lower(trim()) filters; defaults India 8–37 lat, 68–97 lng; swaps inverted bounds",
+        "Promoted helpers live in issues/geo.py: haversine_km + bbox_statement; geohash encode_geohash in issues/geohash.py (base32, precision 8)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Deviation — Centroid vs Polygon",
+      "items": [
+        "Design implied ward polygon; ships as centroid haversine — nearest center, not point-in-polygon",
+        "Ward 45 fallback mentioned in prompt; code returns found=false, place='Outside coverage', distance 0.0",
+        "Rate limited 60/min/IP via SlidingWindowRateLimiter; ward-boundaries falls back to 8-point derived octagon when boundary malformed"
+      ]
+    }
+  ]
+}

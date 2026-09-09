@@ -1,0 +1,106 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F02 Auth & Anonymous — Frontend Workflow",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "landing-otp",
+        "label": "Landing to OTP",
+        "focus": ["authLanding", "inputValidate", "requestOtp", "otpField", "verifyOtp"],
+        "note": "Segmented Phone/Email/Guest into request and 6-digit entry."
+      },
+      {
+        "id": "persist-guard",
+        "label": "Persist and guard",
+        "focus": ["persistSession", "sessionRefresh", "authInterceptor", "guestGuard", "feedRedirect"],
+        "note": "Hive persist through Bearer attach and guest write guard to feed."
+      },
+      {
+        "id": "errors",
+        "label": "Rate limit & errors",
+        "focus": ["requestOtp", "rateLimitError", "verifyOtp", "invalidOtp"],
+        "note": "429 and invalid OTP branch to toast without leaving OTP screen."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "user", "label": "User" },
+    { "id": "signInScreen", "label": "SignInScreen" },
+    { "id": "authController", "label": "AuthController" },
+    { "id": "authRepository", "label": "AuthRepository" },
+    { "id": "localStore", "label": "LocalStore (Hive)" },
+    { "id": "dio", "label": "Dio" }
+  ],
+  "nodes": [
+    { "id": "authLanding", "lane": "signInScreen", "col": 0, "type": "frontend", "label": "Auth Landing", "sublabel": "SegmentedButton + Guest CTA", "tag": "SignInScreen", "width": 140 },
+    { "id": "inputValidate", "lane": "signInScreen", "col": 1, "type": "frontend", "label": "Normalize & Validate", "sublabel": "E.164 combine / email regex", "tag": "_normalizePhone", "width": 142 },
+    { "id": "requestOtp", "lane": "authRepository", "col": 1, "type": "backend", "label": "requestOtp", "sublabel": "POST /auth/otp/request", "tag": "AuthApi", "width": 138 },
+    { "id": "otpField", "lane": "signInScreen", "col": 2, "type": "frontend", "label": "OtpField 6-digit", "sublabel": "auto-advance + backspace", "tag": "OtpScreen", "width": 136 },
+    { "id": "rateLimitError", "lane": "localStore", "col": 2, "type": "security", "label": "Rate Limited", "sublabel": "429 toast + retry", "tag": "rate_limited", "width": 126 },
+    { "id": "verifyOtp", "lane": "authRepository", "col": 3, "type": "backend", "label": "verifyOtp", "sublabel": "POST /auth/otp/verify → Session", "tag": "000000 master", "width": 148 },
+    { "id": "invalidOtp", "lane": "authController", "col": 3, "type": "security", "label": "Invalid OTP", "sublabel": "otp_invalid toast", "tag": "ApiServerException", "width": 126 },
+    { "id": "persistSession", "lane": "localStore", "col": 4, "type": "database", "label": "Persist Session", "sublabel": "Hive session box", "tag": "access_token", "width": 132 },
+    { "id": "sessionRefresh", "lane": "authController", "col": 4, "type": "backend", "label": "sessionProvider", "sublabel": "SessionController.signIn", "tag": "Riverpod", "width": 138 },
+    { "id": "authInterceptor", "lane": "dio", "col": 5, "type": "security", "label": "Bearer Interceptor", "sublabel": "_AuthInterceptor Bearer", "tag": "Dio", "width": 138 },
+    { "id": "guestGuard", "lane": "authController", "col": 5, "type": "security", "label": "GuestGuard", "sublabel": "403 write guard dialog", "tag": "sign-in CTA", "width": 132 },
+    { "id": "feedRedirect", "lane": "signInScreen", "col": 5, "type": "frontend", "label": "Feed Redirect", "sublabel": "go_router → /feed", "tag": "router.refresh", "width": 132 }
+  ],
+  "mainPath": ["authLanding", "inputValidate", "requestOtp", "otpField", "verifyOtp", "persistSession", "sessionRefresh", "authInterceptor", "feedRedirect"],
+  "edges": [
+    { "from": "authLanding", "to": "inputValidate", "label": "choose Phone / Email / Guest" },
+    { "from": "inputValidate", "to": "requestOtp", "label": "requestOtp()" },
+    { "from": "requestOtp", "to": "otpField", "label": "push /otp" },
+    { "from": "otpField", "to": "verifyOtp", "label": "onCompleted 6-digit" },
+    { "from": "verifyOtp", "to": "persistSession", "label": "Session" },
+    { "from": "persistSession", "to": "sessionRefresh", "label": "saveSession()" },
+    { "from": "sessionRefresh", "to": "authInterceptor", "label": "token ready" },
+    { "from": "authInterceptor", "to": "feedRedirect", "label": "go /feed" },
+    { "from": "requestOtp", "to": "rateLimitError", "label": "429 rate_limited", "variant": "security", "role": "error" },
+    { "from": "verifyOtp", "to": "invalidOtp", "label": "otp_invalid", "variant": "security", "role": "error" },
+    { "from": "authInterceptor", "to": "guestGuard", "label": "403 guest_restricted", "variant": "dashed", "role": "branch" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Main Path Spine",
+      "items": [
+        "SignInScreen: SegmentedButton<AuthMode> Phone + Email, countryCodes [+91 +1 +44 +61 +971], Guest CTA OutlinedButton — app/lib/features/auth/presentation/screens/sign_in_screen.dart:164-257",
+        "_normalizePhone: + prefix kept, 12-digit 91 prefix, else _countryCode + digits; _sendOtp guards digits<6 / email regex then repo.requestOtp/requestEmailOtp → context.push /otp with OtpRouteArgs — sign_in_screen.dart:44-106",
+        "AuthRepository.requestOtp POST /auth/otp/request expectNoContent true, requestEmailOtp POST /auth/email/request-otp — auth/data/auth_api.dart:11-38; guest path POST /auth/guest → Session — auth_api.dart:53-56",
+        "OtpScreen: OtpField 6× TextField (digitsOnly, LengthLimiting 1), auto-advance + backspace, onCompleted → _verify → repo.verifyOtp/verifyEmailOtp → sessionProvider.signIn → context.go /feed — otp_screen.dart:53-148, otp_field.dart:22-54",
+        "Session: access_token + userId + anonId + isGuest (freezed) — auth/domain/session.dart:7-17; 60s Timer.periodic resend button Key otpResendButton — otp_screen.dart:56-94",
+        "LocalStore.saveSession stores access_token + userId in Hive session box (Hive.openBox session) — core/storage/local_store.dart:75-86, restoreAccessToken/restoreUserId — :50-52",
+        "SessionController.build restores token+userId, isGuest = userId.startsWith('guest'), signIn saves + state=session, signOut clears — auth/presentation/auth_providers.dart:21-46 + authRepositoryProvider mock switch — :11-15",
+        "Router redirect: session==null && !onAuthPage && !onOnboardingPage → /sign-in; session !=null && !isGuest && onAuthPage → /feed; ref.listen sessionProvider → router.refresh — core/router/app_router.dart:120-142,271"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Validation & Network Contract",
+      "items": [
+        "E.164: normalized phone must satisfy ^\\+[1-9][0-9]{6,14}$ implied by _normalizePhone keeping +digits + FilteringTextInputFormatter.allow [0-9+] — sign_in_screen.dart:44-50,192",
+        "Email: ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$ — sign_in_screen.dart:12,63; phone: Filtering phone digits length <6 → sign_in_phone_invalid — :55-61",
+        "Dio ApiClient baseUrl + 10s timeouts + _AuthInterceptor onRequest attaches Bearer token if present — core/network/api_client.dart:6-19,84-97; onError 401 → onUnauthorized → sessionProvider.signOut → router refresh — :100-105 + network_providers",
+        "ApiException mapping: badResponse 401 → ApiUnauthorizedException, else ApiServerException(code from data.code), else ApiNetworkException — core/network/api_exceptions.dart:66-78; OtpScreen._messageFor maps rate_limited / otp_invalid → tr keys — otp_screen.dart:96-109",
+        "Loading + resend: _isVerifying shows CircularProgressIndicator, blocks OtpField enabled false, _secondsRemaining 60 → resendIn Xs else TextButton otpResendButton → _resendOtp calls requestOtp again — otp_screen.dart:37-94,196-210",
+        "Deep link locallens:// legacy hosts talk/rep/win/notice → /feed returned in redirect before auth gate — app_router.dart:95-118"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Deviation — Hive without Keychain (bug)",
+      "items": [
+        "Expected: access_token in OS keychain / flutter_secure_storage (encrypted at rest)",
+        "Actual: access_token + userId stored as plain String in Hive box session (Box<String> session) — local_store.dart:11,43,50-52,75-86 — persists across reinstall backup, no biometric, no secure enclave",
+        "Impact: medium — token exfiltration on rooted device / backup export; no refresh token rotation either (prompt catalog F02 bug)",
+        "Workaround in code: localStore is singleton instance + app mock flag useMockAuth — auth_providers.dart:12-14 — not a security boundary",
+        "Missing: no 401 silent refresh, no SMS Retriever auto-read, guest token is_guest true but HMAC anon voyage not proven frontend — catalog F02 notes",
+        "Fix track: migrate to flutter_secure_storage or hive + encrypted_box with HKDF, add refresh endpoint + interceptor retry; document in diagrams/bugs/f02-auth-anonymous-bug.md",
+        "Error UX today: rate_limited / otp_invalid surfaced as inline _error Text styled with colorScheme.error — sign_in_screen.dart:98-102, otp_screen.dart:88-94 — no structured retry-after countdown"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,497 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "F02 Auth & Anonymous — Phone OTP Login (Combined Flutter ↔ FastAPI ↔ JWT/HMAC)",
+    "viewBox": [1080, 1200],
+    "column_fit": "spread",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "request-otp",
+        "label": "Request OTP",
+        "focus": ["user", "ui", "riverpod", "dio", "api", "db"],
+        "note": "E.164 phone → rate limit 3/10m → 204 → OTP screen."
+      },
+      {
+        "id": "verify-token",
+        "label": "Verify & token",
+        "focus": ["ui", "riverpod", "dio", "api", "db", "security"],
+        "note": "Master code 000000 → HMAC anon_id + JWT issuance."
+      },
+      {
+        "id": "session-guard",
+        "label": "Session & guards",
+        "focus": ["riverpod", "dio", "api", "security", "db", "ui"],
+        "note": "Hive persist → Bearer attach → GET /me → guest 403 + 429 guards."
+      }
+    ],
+    "legend": {
+      "mode": "auto"
+    }
+  },
+  "participants": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "User",
+      "sublabel": "phone +91 E.164"
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Flutter UI",
+      "sublabel": "SignIn + OTP screens"
+    },
+    {
+      "id": "riverpod",
+      "type": "frontend",
+      "label": "Riverpod",
+      "sublabel": "Session + Repo"
+    },
+    {
+      "id": "dio",
+      "type": "frontend",
+      "label": "Dio",
+      "sublabel": "Dio client"
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "AuthRouter",
+      "sublabel": "/api/v1/auth/*"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Postgres",
+      "sublabel": "OtpCode + User"
+    },
+    {
+      "id": "security",
+      "type": "security",
+      "label": "Security",
+      "sublabel": "JWT + HMAC anon"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 362,
+      "label": "Request OTP"
+    },
+    {
+      "from": 362,
+      "to": 668,
+      "label": "Verify & Token"
+    },
+    {
+      "from": 668,
+      "to": 1140,
+      "label": "Session & Guard"
+    }
+  ],
+  "messages": [
+    {
+      "id": "enter-phone",
+      "from": "user",
+      "to": "ui",
+      "y": 180,
+      "label": "enter +91 phone (E.164)",
+      "variant": "default",
+      "note": "^\\+[1-9][0-9]{6,14}$ + 60s resend timer"
+    },
+    {
+      "id": "request-otp-ui",
+      "from": "ui",
+      "to": "riverpod",
+      "y": 210,
+      "label": "requestOtp(phone)",
+      "variant": "emphasis",
+      "note": "AuthRepository.requestOtp loading"
+    },
+    {
+      "id": "request-otp-dio",
+      "from": "riverpod",
+      "to": "dio",
+      "y": 240,
+      "label": "POST /auth/otp/request {phone}",
+      "variant": "emphasis",
+      "note": "auth_api.dart:12 via postJson"
+    },
+    {
+      "id": "request-otp-api",
+      "from": "dio",
+      "to": "api",
+      "y": 270,
+      "label": "POST /api/v1/auth/otp/request",
+      "variant": "emphasis",
+      "note": "router.py:49 204 No Content"
+    },
+    {
+      "id": "otp-rate-check",
+      "from": "api",
+      "to": "db",
+      "y": 300,
+      "label": "rate 3/10m + persist OtpCode",
+      "variant": "security",
+      "note": "SlidingWindow + delete old + hash_secret"
+    },
+    {
+      "id": "otp-persisted",
+      "from": "db",
+      "to": "api",
+      "y": 330,
+      "label": "OtpCode hash + expires_at",
+      "variant": "return",
+      "note": "otp_ttl_minutes + bcrypt"
+    },
+    {
+      "id": "otp-204",
+      "from": "api",
+      "to": "dio",
+      "y": 390,
+      "label": "204 No Content",
+      "variant": "return"
+    },
+    {
+      "id": "otp-navigate",
+      "from": "dio",
+      "to": "riverpod",
+      "y": 420,
+      "label": "success → OtpScreen",
+      "variant": "return",
+      "note": "OTP 6-digit auto-advance"
+    },
+    {
+      "id": "show-otp-ui",
+      "from": "riverpod",
+      "to": "ui",
+      "y": 450,
+      "label": "show OtpField 6-digit",
+      "variant": "default"
+    },
+    {
+      "id": "enter-code",
+      "from": "user",
+      "to": "ui",
+      "y": 480,
+      "label": "enter 000000 (master code)",
+      "variant": "default",
+      "note": "settings.otp_master_code"
+    },
+    {
+      "id": "verify-ui",
+      "from": "ui",
+      "to": "riverpod",
+      "y": 510,
+      "label": "verifyOtp(phone, code)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "verify-dio",
+      "from": "riverpod",
+      "to": "dio",
+      "y": 540,
+      "label": "POST /auth/otp/verify {phone, code}",
+      "variant": "emphasis"
+    },
+    {
+      "id": "verify-api",
+      "from": "dio",
+      "to": "api",
+      "y": 570,
+      "label": "POST /api/v1/auth/otp/verify",
+      "variant": "emphasis",
+      "note": "also /verify-otp alias; 10/10m"
+    },
+    {
+      "id": "verify-db",
+      "from": "api",
+      "to": "db",
+      "y": 600,
+      "label": "verify bcrypt + delete OtpCode",
+      "variant": "security",
+      "note": "5 fails → delete; create User if none"
+    },
+    {
+      "id": "user-row",
+      "from": "db",
+      "to": "api",
+      "y": 630,
+      "label": "User row + default username",
+      "variant": "return",
+      "note": "citizen_{last4} + _ensure_identity"
+    },
+    {
+      "id": "derive-jwt",
+      "from": "api",
+      "to": "security",
+      "y": 660,
+      "label": "derive anon_id + create JWT",
+      "variant": "security",
+      "note": "hmac sha256 → anon_ + ttl"
+    },
+    {
+      "id": "token-issued",
+      "from": "security",
+      "to": "api",
+      "y": 690,
+      "label": "anon_… + JWT {sub, is_guest}",
+      "variant": "return",
+      "note": "jwt.encode HS256"
+    },
+    {
+      "id": "token-response",
+      "from": "api",
+      "to": "dio",
+      "y": 720,
+      "label": "200 TokenResponse",
+      "variant": "return",
+      "note": "access_token, anon_id, is_guest false"
+    },
+    {
+      "id": "save-session",
+      "from": "dio",
+      "to": "riverpod",
+      "y": 750,
+      "label": "Session.fromJson → save",
+      "variant": "default",
+      "note": "Hive session box access_token + user_id"
+    },
+    {
+      "id": "attach-bearer",
+      "from": "riverpod",
+      "to": "dio",
+      "y": 780,
+      "label": "Bearer attach next request",
+      "variant": "dashed",
+      "note": "_AuthInterceptor onRequest"
+    },
+    {
+      "id": "get-me",
+      "from": "dio",
+      "to": "api",
+      "y": 810,
+      "label": "GET /api/v1/auth/me Bearer",
+      "variant": "default"
+    },
+    {
+      "id": "decode-jwt",
+      "from": "api",
+      "to": "security",
+      "y": 840,
+      "label": "decode JWT → sub",
+      "variant": "security",
+      "note": "CurrentUser dep + derive again"
+    },
+    {
+      "id": "user-stats",
+      "from": "api",
+      "to": "db",
+      "y": 870,
+      "label": "select User + stats",
+      "variant": "default",
+      "note": "issues/upvotes/quorum counts"
+    },
+    {
+      "id": "user-out",
+      "from": "db",
+      "to": "api",
+      "y": 900,
+      "label": "User row + counts",
+      "variant": "return"
+    },
+    {
+      "id": "me-response",
+      "from": "api",
+      "to": "dio",
+      "y": 930,
+      "label": "200 UserOut + anon_id",
+      "variant": "return",
+      "note": "role + ward + display_name throttles"
+    },
+    {
+      "id": "session-ready",
+      "from": "dio",
+      "to": "riverpod",
+      "y": 960,
+      "label": "UserOut → go_router /feed",
+      "variant": "return",
+      "note": "sessionProvider refresh; feed mounts"
+    },
+    {
+      "id": "guest-tap",
+      "from": "user",
+      "to": "ui",
+      "y": 990,
+      "label": "tap Continue as Guest",
+      "variant": "dashed",
+      "note": "guest path branch"
+    },
+    {
+      "id": "guest-request",
+      "from": "riverpod",
+      "to": "dio",
+      "y": 1020,
+      "label": "POST /auth/guest",
+      "variant": "dashed"
+    },
+    {
+      "id": "guest-token",
+      "from": "dio",
+      "to": "api",
+      "y": 1048,
+      "label": "POST /api/v1/auth/guest → guest token",
+      "variant": "dashed",
+      "note": "guest:uuid + guest_anon + 403 on POST /issues"
+    },
+    {
+      "id": "rate-limit-err",
+      "from": "api",
+      "to": "dio",
+      "y": 1078,
+      "label": "429 rate_limited",
+      "variant": "return",
+      "note": "SlidingWindow 3/10m or 10/10m; toast"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "ui",
+      "from": 174,
+      "to": 460,
+      "type": "frontend"
+    },
+    {
+      "participant": "riverpod",
+      "from": 204,
+      "to": 460,
+      "type": "frontend"
+    },
+    {
+      "participant": "dio",
+      "from": 234,
+      "to": 430,
+      "type": "frontend"
+    },
+    {
+      "participant": "api",
+      "from": 264,
+      "to": 400,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 294,
+      "to": 340,
+      "type": "database"
+    },
+    {
+      "participant": "ui",
+      "from": 474,
+      "to": 520,
+      "type": "frontend"
+    },
+    {
+      "participant": "riverpod",
+      "from": 504,
+      "to": 760,
+      "type": "frontend"
+    },
+    {
+      "participant": "dio",
+      "from": 534,
+      "to": 760,
+      "type": "frontend"
+    },
+    {
+      "participant": "api",
+      "from": 564,
+      "to": 730,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 594,
+      "to": 640,
+      "type": "database"
+    },
+    {
+      "participant": "security",
+      "from": 654,
+      "to": 700,
+      "type": "security"
+    },
+    {
+      "participant": "dio",
+      "from": 774,
+      "to": 970,
+      "type": "frontend"
+    },
+    {
+      "participant": "api",
+      "from": 804,
+      "to": 940,
+      "type": "backend"
+    },
+    {
+      "participant": "security",
+      "from": 834,
+      "to": 850,
+      "type": "security"
+    },
+    {
+      "participant": "db",
+      "from": 864,
+      "to": 910,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Main path — phone OTP → JWT → session",
+      "items": [
+        "Enter +91 E.164 → requestOtp → Dio POST /auth/otp/request → FastAPI router.py:49 204; SlidingWindowRateLimiter 3/10m per phone; service.request_otp creates OtpCode with bcrypt hash + expires_at",
+        "OTP UI 6-digit OtpField auto-advance → enter 000000 (settings.otp_master_code dev) → POST /auth/otp/verify (also alias /verify-otp) rate 10/10m → verify_secret + failed_attempts≥5 delete → create User + citizen_{last4} username backfill → derive_anonymous_identity HMAC-SHA256 anon_{hex16} + create_access_token HS256 ttl",
+        "TokenResponse {access_token, user_id, anonymous_identity/anon_id, is_guest false} → AuthApi Session.fromJson → SessionController.signIn saves Hive session box access_token+user_id → _AuthInterceptor attaches Bearer on next request",
+        "Immediate GET /auth/me with CurrentUser dep → decode JWT → re-derive anon_id + get_user_stats issues/upvotes/quorum → UserOut with role/ward/bio throttles → Riverpod sessionProvider refresh → go_router redirect to /feed"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Branches — guest & guards",
+      "items": [
+        "Guest: POST /auth/guest (router.py:92) creates guest:{uuid} + is_guest true JWT + guest_anon; Hive persists guest user_id; _AuthInterceptor still attaches Bearer but GuestGuard blocks writes",
+        "403 guest_restricted on POST /issues, /upvote, /quorum-vote, /wards/{slug}/talk, /issues/{id}/comments — GuestGuard dialog prompts sign in; PATCH /auth/me also 400 for guests",
+        "Error lanes: 429 rate_limited toast from SlidingWindow (otp request 3/10m, verify 10/10m); 401 from _AuthInterceptor onError → onUnauthorized clears session; email OTP flow mirrors phone via /email/request-otp + /email/verify-otp"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Bugs & deviations",
+      "items": [
+        "No refresh token — access_token only; 401 forces full re-login; no silent refresh interceptor retry",
+        "Hive session token is app-local, not encrypted — no Keychain/Keystore, no secure_storage; cleared only on signOut",
+        "SMS Retriever auto-read not built — user must type OTP even though master code 000000 works in dev",
+        "OTP logging in non-production leaks code to logger.debug — acceptable for dev but flagged"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Evidence — files inspected",
+      "items": [
+        "backend/app/features/auth/router.py:26-110 — rate limiters, POST /otp/request 204, POST /otp/verify + /verify-otp alias, POST /guest guest_jwt, GET /me UserOut with anon HMAC, PATCH /me guest_restricted",
+        "backend/app/features/auth/service.py:52-129 — request_otp bcrypt, verify_otp 5-fail delete + create User + _ensure_identity citizen_{tail}, OtpCode expiry",
+        "backend/app/core/security.py:30-58 — create_access_token HS256 ttl, derive_anonymous_identity HMAC-SHA256 anon_{16}, derive_anon_id mirror",
+        "app/lib/features/auth/data/auth_api.dart:11-56 — Dio POST /auth/otp/request expectNoContent, POST /auth/otp/verify → Session.fromJson, loginAsGuest",
+        "app/lib/core/network/api_client.dart:84-106 — Dio ApiClient + _AuthInterceptor Bearer attach + 401 onUnauthorized hook",
+        "app/lib/features/auth/presentation/auth_providers.dart:11-46 — authRepositoryProvider + SessionController Hive persist/clear, sessionProvider isGuest = userId startsWith guest",
+        "app/lib/core/storage/local_store.dart:50-86 — Hive boxes session/drafts, saveSession/clearSession/restoreAccessToken, hasCompletedOnboarding gate, no secure storage",
+        "app/lib/features/auth/domain/session.dart:7-16 — Session freezed access_token/user_id/anon_id/is_guest"
+      ]
+    }
+  ]
+}

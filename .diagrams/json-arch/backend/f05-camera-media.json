@@ -1,0 +1,72 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F05 — Camera & Media Integrity — Backend",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "views": [
+      {
+        "id": "happy-path",
+        "label": "Happy path: upload → verify → persist → link",
+        "focus": ["client_upload", "derive_hash", "verify_watermark", "persist_media", "link_to_issue"],
+        "note": "POST /api/v1/media/upload → SHA-256 hash → EXIF+GPS → badge → Media rows → issue link"
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "client", "label": "Client" },
+    { "id": "mediarouter", "label": "MediaRouter" },
+    { "id": "mediaservice", "label": "MediaService" },
+    { "id": "mediadb", "label": "Media DB" },
+    { "id": "storage", "label": "Storage" }
+  ],
+  "mainPath": ["client_upload", "derive_hash", "verify_watermark", "persist_media", "link_to_issue"],
+  "nodes": [
+    { "id": "client_upload", "lane": "client", "col": 0, "type": "external", "label": "POST /api/v1/media", "sublabel": "multipart", "width": 170 },
+    { "id": "derive_hash", "lane": "mediaservice", "col": 0, "type": "backend", "label": "derive_media_hash()", "sublabel": "SHA-256", "tag": "service.py:65", "width": 130 },
+    { "id": "verify_watermark", "lane": "mediaservice", "col": 1, "type": "backend", "label": "validate_verif.", "sublabel": "EXIF+GPS", "tag": "service.py:84-90", "width": 138 },
+    { "id": "persist_media", "lane": "mediadb", "col": 1, "type": "database", "label": "Persist Media", "sublabel": "url+thumb+hash", "tag": "models.py:10-28", "width": 150 },
+    { "id": "link_to_issue", "lane": "mediarouter", "col": 2, "type": "backend", "label": "_link_media_to_issue()", "sublabel": "url match", "tag": "issues/service.py:265-291", "width": 165 }
+  ],
+  "edges": [
+    { "from": "client_upload", "to": "derive_hash", "label": "image bytes", "variant": "emphasis" },
+    { "from": "derive_hash", "to": "verify_watermark", "label": "re-encoded", "variant": "dashed" },
+    { "from": "verify_watermark", "to": "persist_media", "label": "verified+GPS", "variant": "dashed" },
+    { "from": "persist_media", "to": "link_to_issue", "label": "Media row", "variant": "dashed" },
+    { "from": "link_to_issue", "to": "persist_media", "label": "URL match", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Happy Path — Upload → Verify → Persist → Link",
+      "items": [
+        "Client uploads multipart form to POST /api/v1/media/upload (mounted at /api/v1/media in main.py)",
+        "MediaService derive_media_hash() computes SHA-256 hash of image_bytes + user_id",
+        "validate_verification() checks is_in_app_camera + lat + lng → watermark badge: LocalLens Verified vs User Uploaded - Unverified",
+        "Persist Media row with url, thumbnail_url, is_verified, watermark_label, derived_hash; issue_id remains null until linked",
+        "_link_media_to_issue() matches Media.url/thumbnail_url against issue media URLs → sets issue_id → enforces delete-after-publish semantics"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Known deviations & gaps",
+      "items": [
+        "Backend does not perform compression — compression happens in frontend (1920×1080 ~80%)",
+        "EXIF stripping not modeled — camera GPS/EXIF data may be stripped by client or intermediate proxies",
+        "No hash collision handling — derive_media_hash assumes unique user_id + image_bytes combination",
+        "Storage layer abstraction (local vs S3) not diagrammed — storage.save() resolves at runtime via get_storage()"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Evidence — files inspected",
+      "items": [
+        "backend/app/features/media/router.py: upload_media() POST /upload, multipart handling, form fields",
+        "backend/app/features/media/service.py: derive_media_hash(), validate_verification(), process_location(), embed_exif_gps(), create_media_record()",
+        "backend/app/features/media/models.py: Media schema (url, thumbnail_url, is_verified, watermark_label, derived_hash, latitude, longitude, issue_id)",
+        "backend/app/features/issues/service.py:265-291: _link_media_to_issue() URL match → set issue_id → delete-after-publish guard"
+      ]
+    }
+  ]
+}

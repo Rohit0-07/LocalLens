@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "F04 Issue Model & Compose — Issue Lifecycle",
+    "quality_profile": "showcase",
+    "output": "backend/f04-issue-compose.html",
+    "viewBox": [960, 660],
+    "animation": "trace",
+    "views": [
+      {
+        "id": "main-lifecycle",
+        "label": "Main lifecycle",
+        "focus": ["draft", "unacknowledged", "under_review", "pending_quorum", "resolved", "disputed", "hidden"],
+        "note": "Issue progresses from draft through status phases to terminal states."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "main", "label": "Lifecycle phases" },
+    { "id": "terminal", "label": "Terminal exits" }
+  ],
+  "states": [
+    { "id": "draft", "type": "start", "label": "Draft", "sublabel": "Client compose", "lane": "main", "col": 0, "step": "00", "tag": "entry" },
+    { "id": "unacknowledged", "type": "active", "label": "Unacknowledged", "sublabel": "POST /issues created", "lane": "main", "col": 1, "step": "01", "tag": "create" },
+    { "id": "under_review", "type": "active", "label": "Under Review", "sublabel": "acknowledge", "lane": "main", "col": 2, "step": "02", "tag": "ack" },
+    { "id": "pending_quorum", "type": "waiting", "label": "Pending Quorum", "sublabel": "quorum vote", "lane": "main", "col": 3, "step": "03", "tag": "quorum" },
+    { "id": "resolved", "type": "success", "label": "Resolved", "sublabel": "3+ confirms", "lane": "terminal", "col": 0, "step": "04", "tag": "done" },
+    { "id": "disputed", "type": "failure", "label": "Disputed", "sublabel": "1+ dispute or expiry", "lane": "terminal", "col": 1, "step": "05", "tag": "exit" },
+    { "id": "hidden", "type": "neutral", "label": "Hidden", "sublabel": "soft-delete", "lane": "terminal", "col": 2, "step": "06", "tag": "delete" }
+  ],
+  "transitions": [
+    { "from": "draft", "to": "unacknowledged" },
+    { "from": "unacknowledged", "to": "under_review" },
+    { "from": "under_review", "to": "pending_quorum", "route": "bottom-channel" },
+    { "from": "pending_quorum", "to": "resolved", "variant": "emphasis" },
+    { "from": "pending_quorum", "to": "disputed", "variant": "security" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Geohash",
+      "items": [
+        "encode_geohash(lat, lng) with 2-decimal fuzz rounding when is_fuzzed=true",
+        "Geohash written to Issue.geohash index at create time"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Fuzz / Shield Semantics",
+      "items": [
+        "fuzz_location + is_fuzzed: round lat/lng to 2 decimals, soften location precision",
+        "is_shielded: shields issue from map pins unless resolved",
+        "Shielded filtering in list_issues_near: skip unless resolved"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Rep Assignment Deviation",
+      "items": [
+        "Auto-assigned representative via ward + category→department ilike match",
+        "Uses RepresentativeProfile.ward ilike and department match; falls back to first rep",
+        "Assignments preserved via admin_reassign_issue endpoint"
+      ]
+    }
+  ]
+}

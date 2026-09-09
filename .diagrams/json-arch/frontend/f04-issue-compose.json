@@ -1,0 +1,78 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F04 Issue Model & Compose — Frontend Workflow",
+    "animation": "trace",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "main-path",
+        "label": "Main Path",
+        "focus": ["fabTap", "reportIssue", "formFill", "gpsLock", "nearDupCheck", "mediaAttach", "submit", "postIssue", "snackbarFeedInvalidate"],
+        "note": "FAB→Issue form→GPS→Near Dup→media→Submit→POST/issues+SnackBar"
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "user", "label": "User" },
+    { "id": "composeScreen", "label": "ComposeScreen" },
+    { "id": "composeController", "label": "ComposeController" },
+    { "id": "draftStore", "label": "DraftStore (Hive)" },
+    { "id": "offlineOutboxQueue", "label": "OfflineOutboxQueue" },
+    { "id": "feedApi", "label": "FeedApi" }
+  ],
+  "nodes": [
+    { "id": "fabTap", "lane": "composeScreen", "col": 0, "type": "frontend", "label": "FAB", "sublabel": "Tap", "width": 90 },
+    { "id": "reportIssue", "lane": "composeScreen", "col": 1, "type": "frontend", "label": "Report Issue", "sublabel": "form", "width": 110 },
+    { "id": "formFill", "lane": "composeScreen", "col": 2, "type": "frontend", "label": "Form Fill", "sublabel": "title/desc/cats", "width": 100 },
+    { "id": "gpsLock", "lane": "composeScreen", "col": 3, "type": "frontend", "label": "GPS Lock", "sublabel": "19.1136/72", "width": 100 },
+    { "id": "nearDupCheck", "lane": "composeScreen", "col": 4, "type": "frontend", "label": "Near Dups", "sublabel": "check", "width": 100 },
+    { "id": "mediaAttach", "lane": "composeScreen", "col": 5, "type": "frontend", "label": "Media", "sublabel": "Camera", "width": 100 },
+    { "id": "submit", "lane": "composeController", "col": 5, "type": "frontend", "label": "Submit", "sublabel": "proceed", "width": 70 },
+    { "id": "postIssue", "lane": "feedApi", "col": 5, "type": "backend", "label": "POST /issues", "sublabel": "create", "width": 90 },
+    { "id": "snackbarFeedInvalidate", "lane": "user", "col": 5, "type": "frontend", "label": "SnackBar", "sublabel": "feed", "width": 100 }
+  ],
+  "mainPath": ["fabTap", "reportIssue", "formFill", "gpsLock", "nearDupCheck", "mediaAttach", "submit", "postIssue", "snackbarFeedInvalidate"],
+  "edges": [
+    { "from": "fabTap", "to": "reportIssue", "label": "tap FAB → Report Issue" },
+    { "from": "reportIssue", "to": "formFill", "label": "fill form" },
+    { "from": "formFill", "to": "gpsLock", "label": "complete → GPS" },
+    { "from": "gpsLock", "to": "nearDupCheck", "label": "GPS locked → check" },
+    { "from": "nearDupCheck", "to": "mediaAttach", "label": "no dups → attach" },
+    { "from": "mediaAttach", "to": "submit", "label": "media → submit" },
+    { "from": "submit", "to": "postIssue", "label": "online → POST /issues" },
+    { "from": "postIssue", "to": "snackbarFeedInvalidate", "label": "SnackBar + invalidate" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Hive Auto-Save",
+      "items": [
+        "ComposeController.update() debounces with Timer(500ms) before persisting draft to Hive DraftStore — compose_providers.dart:101-109",
+        "Every keystroke on title/desc/category triggers autosave; media bytes also persisted — :107-109",
+        "On restart, HiveDraftStore.loadDraft() restores last saved state including attachments — hive_draft_store.dart:23-37, compose_providers.dart:90-99"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Merge-Link Pending",
+      "items": [
+        "After POST /issues succeeds, media URLs are linked via _link_media_to_issue — backend service not built in this frontend flow",
+        "Draft media list cleared after submit; uploaded media tracked separately in composeController.uploadedMediaList — compose_controller.dart:13-24, compose_providers.dart:132-166",
+        "Pending: merge-link flow between uploaded media and issue not implemented in UI — card placeholder"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Mini-Map Pin Lock Not Built (bug)",
+      "items": [
+        "GPS lock shows default 19.1136/72.8697 reference point — compose_screen.dart:93-95, 179-213",
+        "Mini-map fallback not built — catalog F04: 'mini-map fallback not built = bug card'",
+        "User can manually set location via 'Use My Location' but mini-map interaction missing",
+        "Expected: interactive mini-map with pin lock to set custom GPS coordinates",
+        "Impact: medium — location may be incorrect; workaround: use 'Use My Location' button"
+      ]
+    }
+  ]
+}

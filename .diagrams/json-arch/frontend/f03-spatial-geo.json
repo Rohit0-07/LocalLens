@@ -1,0 +1,115 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F03 Spatial & Geo — Frontend Workflow",
+    "quality_profile": "showcase",
+    "animation": "trace",
+    "views": [
+      {
+        "id": "happy-path",
+        "label": "Locate to chip",
+        "focus": ["userOpen", "permissionCheck", "getCoords", "wardController", "geoApi", "wardState", "wardChip"],
+        "note": "Successful locate from permission through reverse-geocode to chip render."
+      },
+      {
+        "id": "failure-branch",
+        "label": "Denied & outside",
+        "focus": ["permissionCheck", "permDenied", "fallbackPoint", "geoApi", "outsideCoverage"],
+        "note": "Permission denied, fallback point, and outside-coverage branches."
+      },
+      {
+        "id": "compose-feed-consumers",
+        "label": "Compose + Feed reuse",
+        "focus": ["wardChip", "composeDraft", "feedCoords", "wardState"],
+        "note": "Two surfaces share wardLocationProvider; draft lat/lng reuses feed coordinates."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "user", "label": "User" },
+    { "id": "device", "label": "Device" },
+    { "id": "geoProvider", "label": "GeoProvider (Riverpod)" },
+    { "id": "wardChip", "label": "WardLocationChip" },
+    { "id": "api", "label": "GeoApi / Dio" }
+  ],
+  "phases": [
+    { "id": "acquire", "label": "Acquire", "fromCol": 0, "toCol": 1 },
+    { "id": "resolve", "label": "Resolve", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "present", "label": "Present + reuse", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "platform_gps", "label": "Platform GPS", "lane": "device", "fromCol": 0, "toCol": 2, "variant": "dashed" },
+    { "id": "riverpod_resolution", "label": "Single resolution", "lane": "geoProvider", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "surface_consumers", "label": "Two surfaces, one provider", "lane": "wardChip", "fromCol": 4, "toCol": 5, "variant": "default" }
+  ],
+  "mainPath": ["userOpen", "permissionCheck", "getCoords", "wardController", "geoApi", "wardState", "wardChip", "composeDraft"],
+  "nodes": [
+    { "id": "userOpen", "lane": "user", "col": 0, "type": "external", "label": "User Opens Surface", "sublabel": "FeedScreen / ComposeScreen", "tag": "feed + compose", "width": 142 },
+    { "id": "permissionCheck", "lane": "device", "col": 1, "type": "security", "label": "Permission Check", "sublabel": "check → requestPermission", "tag": "Geolocator", "width": 142 },
+    { "id": "getCoords", "lane": "device", "col": 2, "type": "frontend", "label": "getCurrentCoordinates()", "sublabel": "Geolocator → (lat, lng)", "tag": "DeviceLocationService", "width": 152 },
+    { "id": "wardController", "lane": "geoProvider", "col": 2, "type": "backend", "label": "WardLocationController", "sublabel": "build() → _resolve() microtask", "tag": "NotifierProvider", "width": 150 },
+    { "id": "geoApi", "lane": "api", "col": 3, "type": "backend", "label": "GeoApi reverseGeocode", "sublabel": "GET /geo/reverse-geocode", "tag": "radiusKm 50.0", "width": 150 },
+    { "id": "wardState", "lane": "geoProvider", "col": 3, "type": "database", "label": "WardLocationState", "sublabel": "Loading → Success / Unavail", "tag": "sealed class", "width": 148 },
+    { "id": "wardChip", "lane": "wardChip", "col": 4, "type": "frontend", "label": "WardLocationChip", "sublabel": "place · code → ActionChip", "tag": "StatelessWidget", "width": 144 },
+    { "id": "composeDraft", "lane": "geoProvider", "col": 5, "type": "frontend", "label": "Compose Draft lat/lng", "sublabel": "feedCoordinatesProvider → draft", "tag": "ComposeController", "width": 148 },
+    { "id": "permDenied", "lane": "device", "col": 3, "type": "security", "label": "Permission Denied", "sublabel": "deniedForever → throw", "tag": "location_off", "width": 136 },
+    { "id": "fallbackPoint", "lane": "device", "col": 4, "type": "database", "label": "Fallback 19.1136, 72.8697", "sublabel": "Ward 45 Urban Central", "tag": "defaultLat/Lng", "width": 178 },
+    { "id": "outsideCoverage", "lane": "geoProvider", "col": 4, "type": "frontend", "label": "Outside Coverage", "sublabel": "found=false → Outside coverage", "tag": "wardSlug null", "width": 144 },
+    { "id": "feedCoords", "lane": "api", "col": 4, "type": "messagebus", "label": "feedCoordinatesProvider", "sublabel": "FutureProvider re-resolves", "tag": "Feed + Map reuse", "width": 152 }
+  ],
+  "edges": [
+    { "from": "userOpen", "to": "permissionCheck", "label": "watch wardLocationProvider" },
+    { "from": "permissionCheck", "to": "getCoords", "label": "granted" },
+    { "from": "getCoords", "to": "wardController", "label": "(lat, lng)" },
+    { "from": "wardController", "to": "geoApi", "label": "reverseGeocode(lat,lng)" },
+    { "from": "geoApi", "to": "wardState", "label": "ReverseGeocode" },
+    { "from": "wardState", "to": "wardChip", "label": "state → chip" },
+    { "from": "wardChip", "to": "composeDraft", "label": "lat/lng → draft" },
+    { "from": "permissionCheck", "to": "permDenied", "label": "denied", "variant": "security", "role": "error" },
+    { "from": "getCoords", "to": "fallbackPoint", "label": "catch → default", "variant": "dashed", "role": "branch", "route": "bottom-channel", "fromSide": "bottom", "toSide": "bottom" },
+    { "from": "permDenied", "to": "wardState", "label": "→ Unavailable", "variant": "security", "role": "branch" },
+    { "from": "geoApi", "to": "outsideCoverage", "label": "found=false", "variant": "dashed", "role": "branch" },
+    { "from": "wardState", "to": "feedCoords", "label": "share coords", "variant": "dashed", "role": "branch" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Main Path Spine",
+      "items": [
+        "DeviceLocationService abstract getCurrentCoordinates() throws on denied/GPS-off; PlatformDeviceLocationService handles Geolocator.checkPermission → requestPermission → getCurrentPosition(medium, 15s) with fallback to (19.1136,72.8697) — geo/domain/device_location_service.dart:8-48",
+        "Riverpod seams: deviceLocationProvider → PlatformDeviceLocationService (mockable), geoApiProvider → GeoApi(apiClient), currentCoordinatesProvider deterministic (19.1136,72.8697), feedCoordinatesProvider FutureProvider try→catch fallback — geo/presentation/providers/geo_providers.dart:37-64",
+        "WardLocationController Notifier: build() sets Loading + Future.microtask(_resolve); _resolve reads deviceLocationProvider → geoApi.reverseGeocode(lat,lng,radiusKm:50) → Success(place,wardSlug,code) or Outside coverage when found==false, Unavailable on any throw — geo_providers.dart:74-114",
+        "GeoApi.reverseGeocode GET /geo/reverse-geocode?latitude&longitude&radius_km (radius ALWAYS present, 50km default) → ReverseGeocode.fromJson validates lat/lng/place/distance_km/found + nullable ward{slug,name,code} — geo/data/geo_api.dart:88-113",
+        "WardLocationChip is pure presentational StatelessWidget(state) — switch Loading→'Locating…', Unavailable→'Location unavailable', Outside coverage→'Outside coverage', Success→ActionChip 'place · code' + push wardDetailFor(slug) — geo/presentation/widgets/ward_location_chip.dart:13-63",
+        "Two consumers share one provider: FeedScreen header Align WardLocationChip(ref.watch(wardLocationProvider)) — feed/presentation/feed_screen.dart:173-174; ComposeScreen AppBar WardLocationChip at composeLocationChip — compose/presentation/compose_screen.dart:375-380",
+        "Compose draft lat/lng path: _useMyLocation reads feedCoordinatesProvider.future (shared geosource) → draft.copyWith(latitude,longitude); falls back to LocationService singleton — compose_screen.dart:179-213 + compose_providers.dart"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Permissions, Platform & Network Contract",
+      "items": [
+        "Permission chain: Geolocator.checkPermission → requestPermission on denied → deniedForever→throw 'Location permission denied'; catch block returns default fallback so UI never hangs — device_location_service.dart:28-46",
+        "Deduped LocationService singleton (app/lib/core/services/location_service.dart) manages _inFlight to avoid 'permission already running' — isLocationServiceEnabled guard + 4s timeLimit medium accuracy → Position? null on fail — location_service.dart:18-63",
+        "Reverse-geocode contract: place string always, ward null when found==false, distanceKm 0 when not found, wardCode '' fallback; validated by FormatException on missing required scalars — geo_api.dart:26-41",
+        "GPS last-fix buffer invariant: CameraViewfinder captures GPS lock Key(gpsLockStatus) from geolocator last-fix before shutter; compose _LocationSubtitle shows 'From captured photo • lat,lng' when draft has no lock but capturedMedia hasGps — compose_screen.dart:699-728 + camera_viewfinder.dart",
+        "iOS Info.plist NSLocationWhenInUseUsageDescription + Android ACCESS_FINE_LOCATION + ACCESS_COARSE_LOCATION declared; geolocator plugin handles settings link on deniedForever (not rendered inline — routed to permission denied chip)",
+        "Injectable for tests: deviceLocationProvider overridden in widget tests to return fixed coords or throw; currentCoordinatesProvider kept deterministic and not directly producing success — geo_providers.dart:41-52 — enables hermetic WardLocationChip tests",
+        "ApiClient owns /api/v1 base prefix; GeoApi delegates via _client.getJson('/geo/reverse-geocode', query:{latitude,longitude,radius_km}) returning Map<String,Object?> — geo_api.dart:102-110"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Deviation — Centroid Accuracy & Dual GPS Services (bug)",
+      "items": [
+        "Expected (prompt catalog F03): ward polygon boundary check for reverse-geocode; Actual: backend resolves ward by Haversine centroid distance only (Ward.center_latitude/longitude) — not polygon — documented in .diagrams/PROMPT_CATALOG.md #7/#8 rose card; frontend cannot fix but must surface 'Outside coverage' honestly",
+        "Impact: medium — issues near ward edges may snap to wrong ward; fallback Ward 45 Urban Central (19.1136,72.8697 Mumbai) masks GPS absence rather than surfacing error; 50km radius hides mis-assignment",
+        "Dual location sources drift: DeviceLocationService (15s fixTimeout, returns fallback on catch) vs LocationService (4s timeLimit, returns null, dedupes _inFlight) — both used: former for ward chip, latter for compose camera lock — no unified last-fix cache; buffer exists only in camera flow",
+        "Chip is informational only — never blocks compose publish; draft latitude/longitude nullable → submit still checks _useMyLocation vs null guard and shows 'Location not set' — compose_screen.dart:594-645 — avoids hard gate but weakens ward auto-resolution signal",
+        "No watchPosition stream: one-shot getCurrentCoordinates per provider lifetime; moving device does not re-resolve wardLocationProvider until invalidate; feedCoordinatesProvider re-resolves on deviceLocationProvider emit but not on move",
+        "Fix track: promote unified LocationRepository with watchPosition + last-known cache + explicit fallback UI; backend migrate to PostGIS polygon containment; document residual in diagrams/bugs/f03-spatial-geo-bug.md"
+      ]
+    }
+  ]
+}

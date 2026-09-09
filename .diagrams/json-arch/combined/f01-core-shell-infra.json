@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "F01 Core Shell — Combined Bootstrap (Flutter ↔ FastAPI ↔ DB)",
+    "subtitle": "cold start → Hive → redirect gate → shell → health → feed → offline banner",
+    "viewBox": [980, 920],
+    "column_fit": "spread",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "bootstrap",
+        "label": "Bootstrap & Hive",
+        "focus": ["app", "goRouter", "appInfra"],
+        "note": "Cold start through Hive init and redirect gate."
+      },
+      {
+        "id": "shell-health",
+        "label": "Shell + Health gate",
+        "focus": ["app", "goRouter", "appInfra", "fastApi"],
+        "note": "ShellRoute mounts AppInfrastructure and probes health."
+      },
+      {
+        "id": "feed-offline",
+        "label": "Feed & offline",
+        "focus": ["appInfra", "fastApi", "db", "app"],
+        "note": "Feed fetch then network listener and offline banner."
+      }
+    ],
+    "legend": {
+      "mode": "auto"
+    }
+  },
+  "participants": [
+    {
+      "id": "app",
+      "type": "frontend",
+      "label": "App (Flutter)",
+      "sublabel": "main.dart + Hive"
+    },
+    {
+      "id": "goRouter",
+      "type": "frontend",
+      "label": "GoRouter",
+      "sublabel": "app_router.dart"
+    },
+    {
+      "id": "appInfra",
+      "type": "frontend",
+      "label": "AppInfrastructure",
+      "sublabel": "banners + sync"
+    },
+    {
+      "id": "fastApi",
+      "type": "backend",
+      "label": "FastAPI",
+      "sublabel": "/api/v1 + health"
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "DB",
+      "sublabel": "SQLAlchemy"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 336,
+      "label": "Bootstrap"
+    },
+    {
+      "from": 336,
+      "to": 548,
+      "label": "Shell & Health"
+    },
+    {
+      "from": 548,
+      "to": 830,
+      "label": "Feed & Offline watch"
+    }
+  ],
+  "messages": [
+    {
+      "from": "app",
+      "to": "appInfra",
+      "y": 180,
+      "label": "WidgetsBinding + Hive.init",
+      "variant": "emphasis",
+      "note": "main.dart:9-13 LocalStore.instance.init()"
+    },
+    {
+      "from": "app",
+      "to": "goRouter",
+      "y": 222,
+      "label": "check hasCompletedOnboarding + session",
+      "variant": "default",
+      "note": "localStore + sessionProvider"
+    },
+    {
+      "from": "goRouter",
+      "to": "app",
+      "y": 264,
+      "label": "redirect → /onboarding | /signIn | /feed",
+      "variant": "return",
+      "note": "app_router.dart:120-141"
+    },
+    {
+      "from": "app",
+      "to": "goRouter",
+      "y": 306,
+      "label": "mount StatefulShellRoute (4 tabs)",
+      "variant": "emphasis",
+      "note": "indexedStack Feed/Map/Reels/Profile"
+    },
+    {
+      "from": "app",
+      "to": "appInfra",
+      "y": 348,
+      "label": "render AppInfrastructure wrapper",
+      "variant": "default",
+      "note": "ErrorBoundary + OfflineSyncWorker + OfflineBanner"
+    },
+    {
+      "from": "appInfra",
+      "to": "fastApi",
+      "y": 390,
+      "label": "GET /api/v1/health",
+      "variant": "default",
+      "note": "reachability probe"
+    },
+    {
+      "from": "fastApi",
+      "to": "db",
+      "y": 432,
+      "label": "SELECT 1 ping",
+      "variant": "default",
+      "note": "health.py best-effort"
+    },
+    {
+      "from": "db",
+      "to": "fastApi",
+      "y": 474,
+      "label": "1 row",
+      "variant": "return"
+    },
+    {
+      "from": "fastApi",
+      "to": "appInfra",
+      "y": 516,
+      "label": "200 ok {status, app, version}",
+      "variant": "return"
+    },
+    {
+      "from": "appInfra",
+      "to": "fastApi",
+      "y": 560,
+      "label": "GET /api/v1/feed?cursor & bbox",
+      "variant": "emphasis",
+      "note": "multiTypeFeedProvider"
+    },
+    {
+      "from": "fastApi",
+      "to": "db",
+      "y": 602,
+      "label": "read issues + wins + talks (×6)",
+      "variant": "default"
+    },
+    {
+      "from": "db",
+      "to": "fastApi",
+      "y": 644,
+      "label": "paginated page + cursors",
+      "variant": "return"
+    },
+    {
+      "from": "fastApi",
+      "to": "appInfra",
+      "y": 686,
+      "label": "200 feed page → IssueCards",
+      "variant": "return",
+      "note": "ward chip + statusBadge"
+    },
+    {
+      "from": "appInfra",
+      "to": "app",
+      "y": 730,
+      "label": "subscribe connectivity_plus → networkStatusProvider",
+      "variant": "dashed",
+      "note": "OfflineBanner + SyncWorker listeners"
+    },
+    {
+      "from": "appInfra",
+      "to": "app",
+      "y": 774,
+      "label": "offline → banner + outbox enqueue",
+      "variant": "dashed",
+      "note": "PendingUploads Hive box"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "app",
+      "from": 174,
+      "to": 360,
+      "type": "frontend"
+    },
+    {
+      "participant": "goRouter",
+      "from": 216,
+      "to": 314,
+      "type": "frontend"
+    },
+    {
+      "participant": "appInfra",
+      "from": 342,
+      "to": 740,
+      "type": "frontend"
+    },
+    {
+      "participant": "fastApi",
+      "from": 384,
+      "to": 692,
+      "type": "backend"
+    },
+    {
+      "participant": "db",
+      "from": 426,
+      "to": 650,
+      "type": "database"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Main path — cold start → feed",
+      "items": [
+        "Cold start: main.dart:8-13 WidgetsFlutterBinding.ensureInitialized() → LocalStore.instance.init() (5 Hive boxes: session/drafts/rep_cache/flagged_issues/ward_cache) → _installGlobalErrorHandlers → ProviderScope(LocalLensApp)",
+        "LocalLensApp (app.dart:11-36) watches routerProvider / themeModeProvider / appLocaleProvider → MaterialApp.router builder AppInfrastructure",
+        "Redirect gate app_router.dart:93-142: locallens:// legacy hosts talk/rep/win/notice → /feed, /talk/* → /feed, then has_completed_onboarding + session==null → /onboarding → /signIn → else /feed (happy path authenticated or onboarded guest)",
+        "Shell: StatefulShellRoute.indexedStack 4 branches Feed(Map)/Map/Reels/Profile + _SocialDock 4 tabs + central FAB Create (app_router.dart:46-88, 387-538) → GuestSessionBar overlay for guests",
+        "AppInfrastructure (app_infrastructure.dart:9-35): Stack {OfflineSyncWorker, ErrorBoundary(child), OfflineBanner+ToastOverlay} — infrastructure mounted before any screen",
+        "Health mount backend/app/main.py:74-75 media_router at /api/v1/media + api_router (/api/v1) includes health_router GET /health (health.py:8-22) best-effort SELECT 1 → always 200 ok",
+        "Feed: multiTypeFeedProvider → FeedApi GET /api/v1/feed?type=&cursor&limit with bbox + haversine + shielded filter → render IssueCard/WinCard/NoticeCard/LocalTalkCard + Skeleton"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Bugs & deviations — offline & shell",
+      "items": [
+        "F-01 design vs ship: spec 5 equal tabs; actual 4 tabs (Feed, Map, Reels, Profile) + center FAB Create (key createDockButton) — low design drift documented in frontend card — impact IA differs — file diagrams/bugs/f01-core-shell-infra-bug.md",
+        "Offline failure: connectivity_plus offline → OfflineBanner (app/lib/core/feedback/offline_banner.dart watches networkStatusProvider.valueOrNull==offline) material errorContainer banner You're offline. Changes will upload when you're back online. + OfflineSyncWorker (offline_sync_worker.dart:22-67) listens offline→online or initialOnline → flush PendingUploads (Hive drafts box pending_outbox)",
+        "Outbox enqueue: Compose submit offline → OfflineOutboxQueue.enqueue → toast Saved to Outbox — will upload when online → tray badge + OutboxScreen — flushed on reconnect via Dio POST /issues / POST /media/upload etc.",
+        "No dedicated /sync endpoint — relies on normal endpoints idempotency; conflict strategy not defined (high for offline) — noted but not blocking shell bootstrap",
+        "Health is LB-friendly: returns 200 even if SELECT 1 fails (health.py:20-21 catch) — OfflineSyncWorker still treats 200 as reachability gate"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Evidence — files inspected",
+      "items": [
+        "app/lib/main.dart:8-13 — WidgetsFlutterBinding + LocalStore.init() + global error handlers + ProviderScope",
+        "app/lib/app.dart:11-36 — LocalLensApp → AppInfrastructure child + themeMode + locale watches",
+        "app/lib/core/router/app_router.dart:46-386 — routerProvider StatefulShellRoute (4 branches) + redirect (locallens:// + onboarding + auth gates) + _AppShell GuestSessionBar + _SocialDock + _CreateActionTile",
+        "app/lib/core/storage/local_store.dart — Hive boxes session/drafts/rep_cache/flagged_issues/ward_cache + hasCompletedOnboarding (true default) + pending_outbox key",
+        "app/lib/core/feedback/app_infrastructure.dart:9-35 — AppInfrastructure composition; offline_banner.dart — OfflineBanner; connectivity.dart:10-29 PluginConnectivitySource → networkStatusProvider",
+        "app/lib/core/network/offline_sync_worker.dart:17-67 — OfflineSyncWorker listens networkStatusProvider → flush() on initialOnline or recovered offline→online → invalidates feed+map + toast Back online — N report(s) published",
+        "backend/app/main.py:1-79 — create_app CORS, rate limiters, include_router media at /api/v1/media + api_router; lifespan dev create_all + run_startup_sync",
+        "backend/app/api/health.py:8-22 — GET /health best-effort SELECT 1 always {status:ok, app, version} + used as reachability gate",
+        "backend/app/api/router.py:1-47 — /api/v1 aggregation 11 feature routers (auth/issues/feed/geo/wards/search/notifications/representatives/gamification + health + users) — matches feed & health path spec"
+      ]
+    }
+  ]
+}

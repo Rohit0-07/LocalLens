@@ -1,0 +1,193 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "F05: Camera & Media Integrity",
+    "subtitle": "Frontend — Camera capture through verified upload",
+    "output": "frontend/f05-camera-media.html",
+    "animation": "trace",
+    "visual_preset": "blueprint",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "User", "label": "User", "variant": "normal" },
+    { "id": "CameraViewfinder", "label": "CameraViewfinder", "variant": "normal" },
+    { "id": "MediaService", "label": "MediaService", "variant": "normal" },
+    { "id": "GalleryPicker", "label": "GalleryPicker", "variant": "normal" },
+    { "id": "UploadQueue", "label": "UploadQueue", "variant": "normal" }
+  ],
+  "mainPath": [
+    "permission_manager",
+    "camera_controller",
+    "camera_preview",
+    "shutter_button",
+    "camera_flip_button",
+    "flash_toggle_button",
+    "gps_lock_status",
+    "capture_hairtrigger",
+    "cropper_rotator",
+    "compression_1920x1080",
+    "gallery_picker_button",
+    "media_watermark_badge",
+    "multipart_dio_upload",
+    "thumbnail"
+  ],
+  "nodes": [
+    {
+      "id": "permission_manager",
+      "lane": "User",
+      "col": 0,
+      "type": "external",
+      "label": "Permission Manager",
+      "sublabel": "CAMERA, READ_MEDIA_IMAGES, ACCESS_FINE_LOCATION",
+      "width": 250
+    },
+    {
+      "id": "camera_controller",
+      "lane": "CameraViewfinder",
+      "col": 1,
+      "type": "frontend",
+      "label": "CameraController",
+      "width": 130
+    },
+    {
+      "id": "camera_preview",
+      "lane": "CameraViewfinder",
+      "col": 2,
+      "type": "frontend",
+      "label": "CameraPreview",
+      "width": 132
+    },
+    {
+      "id": "shutter_button",
+      "lane": "CameraViewfinder",
+      "col": 3,
+      "type": "frontend",
+      "label": "Shutter Key",
+      "tag": "shutterButton",
+      "width": 100
+    },
+    {
+      "id": "camera_flip_button",
+      "lane": "CameraViewfinder",
+      "col": 4,
+      "type": "frontend",
+      "label": "Flip Key",
+      "tag": "cameraFlipButton",
+      "width": 100
+    },
+    {
+      "id": "flash_toggle_button",
+      "lane": "CameraViewfinder",
+      "col": 5,
+      "type": "frontend",
+      "label": "Flash Key",
+      "tag": "flashToggleButton",
+      "width": 110
+    },
+    {
+      "id": "gps_lock_status",
+      "lane": "MediaService",
+      "col": 3,
+      "type": "frontend",
+      "label": "GPS Lock Key",
+      "tag": "gpsLockStatus",
+      "width": 100
+    },
+    {
+      "id": "capture_hairtrigger",
+      "lane": "UploadQueue",
+      "col": 4,
+      "type": "frontend",
+      "label": "Capture Hair-trigger",
+      "width": 130
+    },
+    {
+      "id": "cropper_rotator",
+      "lane": "MediaService",
+      "col": 4,
+      "type": "backend",
+      "label": "Cropper / Rotator",
+      "width": 120
+    },
+    {
+      "id": "compression_1920x1080",
+      "lane": "MediaService",
+      "col": 5,
+      "type": "backend",
+      "label": "Compression 1920×1080 ~80%",
+      "width": 180
+    },
+    {
+      "id": "gallery_picker_button",
+      "lane": "GalleryPicker",
+      "col": 2,
+      "type": "frontend",
+      "label": "Gallery Picker",
+      "tag": "galleryPickerButton",
+      "width": 100
+    },
+    {
+      "id": "media_watermark_badge",
+      "lane": "GalleryPicker",
+      "col": 1,
+      "type": "frontend",
+      "label": "MediaWatermarkBadge",
+      "width": 150
+    },
+    {
+      "id": "multipart_dio_upload",
+      "lane": "UploadQueue",
+      "col": 0,
+      "type": "backend",
+      "label": "multipart Dio Upload",
+      "width": 150
+    },
+    {
+      "id": "thumbnail",
+      "lane": "UploadQueue",
+      "col": 1,
+      "type": "backend",
+      "label": "Thumbnail",
+      "width": 100
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "permission_manager", "to": "camera_controller", "variant": "default" },
+    { "id": "e2", "from": "camera_controller", "to": "camera_preview", "variant": "default" },
+    { "id": "e3", "from": "camera_preview", "to": "shutter_button", "variant": "default" },
+    { "id": "e4", "from": "shutter_button", "to": "camera_flip_button", "variant": "default" },
+    { "id": "e5", "from": "camera_flip_button", "to": "flash_toggle_button", "variant": "default" },
+    { "id": "e6", "from": "flash_toggle_button", "to": "gps_lock_status", "variant": "default" },
+    { "id": "e7", "from": "gps_lock_status", "to": "capture_hairtrigger", "variant": "default" },
+    { "id": "e8", "from": "capture_hairtrigger", "to": "cropper_rotator", "variant": "default" },
+    { "id": "e9", "from": "cropper_rotator", "to": "compression_1920x1080", "variant": "default" },
+    { "id": "e10", "from": "compression_1920x1080", "to": "gallery_picker_button", "variant": "default" },
+    { "id": "e11", "from": "gallery_picker_button", "to": "media_watermark_badge", "variant": "default" },
+    { "id": "e12", "from": "media_watermark_badge", "to": "multipart_dio_upload", "variant": "default" },
+    { "id": "e13", "from": "multipart_dio_upload", "to": "thumbnail", "variant": "default" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Denied Permission",
+      "items": [
+        "Permission denied → Settings link opens device privacy settings"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "GPS Lock Invariant",
+      "items": [
+        "GPS lock must be confirmed before shutter triggers capture"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "MediaLibraryScreen Links",
+      "items": [
+        "Gallery picker selects up to 4 images; link table shows captured media"
+      ]
+    }
+  ]
+}
