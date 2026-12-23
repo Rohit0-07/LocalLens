@@ -46,12 +46,34 @@ One ticket per task. The ticket is the contract.
 2. **Read the contract.** The ticket's "Files to touch" bounds the diff; its
    "Verify command" defines done. If either looks wrong or incomplete, fix the
    ticket before coding.
-3. **Plan then implement.** Non-trivial work: 2–4 line plan (exact files + how)
-   approved before editing. Diff is the smallest that satisfies the ticket.
-4. **Verify.** Run the ticket's Verify command (usually `make check` or the targeted
-   test). Fix only what that run reveals.
-5. **Report.** File → one line each, what you verified, deviations from the ticket.
-6. Mark the ticket Status: Done when landed.
+3. **Get technical lead review.** The technical lead subagent
+   (`gpt-6.3-astra`, high) reads the ticket and reviews the 2–4 line plan,
+   file scope and verification command before implementation. The lead can
+   approve routine plans or request revisions.
+4. **Get owner approval for critical or larger decisions.** Bring the owner the
+   specific decision and its impact before making changes to access policy,
+   shared data, architecture or deployment. The lead can assess the plan
+   while the owner decides. Record the owner's decision in the ticket.
+5. **Implement.** Use `gpt-6.2-sol` at high reasoning. Keep the smallest diff
+   that satisfies the approved ticket.
+6. **Verify independently.** A separate testing subagent (`gpt-6.2-sol`, medium)
+   runs the ticket's Verify command, checks the regression and reports failures
+   or gaps. The implementer fixes in-scope failures and the tester checks again.
+7. **Get technical lead sign-off.** The technical lead reviews the changes and
+   the independent test report. It resolves routine technical decisions and
+   approves advancing, or requests revisions and a retest. Critical or larger
+   decisions still require owner approval.
+8. **Report and advance.** List changed files, test results and deviations.
+   Mark the ticket Status: Done when landed, then start the next authorized
+   ticket. Work on one bug ticket at a time.
+
+**Reasoning budget.** Start from the default efforts above. At 20% remaining
+tokens or less, lower the effort by one level for new subagent runs. At 7%
+or less, lower it by a second level. The technical lead and implementer go
+from high to medium to low. The tester goes from medium to low and stays
+there. Keep the same models, and let active runs finish at their original
+efforts. Use the visible remaining percentage or the owner's report. Use
+the defaults when no percentage is available.
 
 ## 5. Golden rules
 
