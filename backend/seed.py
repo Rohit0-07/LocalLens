@@ -45,6 +45,7 @@ from app.features.notifications.models import Notification
 from app.features.representatives.models import OfficialResponse, RepresentativeProfile
 from app.features.wards.models import Ward
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 #: tables touched by the seeder (deleted first when --clear is used, children first)
@@ -673,6 +674,16 @@ async def seed_database(
 
 async def _main(args: argparse.Namespace) -> None:
     settings = Settings(database_url=args.db) if args.db else Settings()
+    if (
+        args.clear
+        and not args.db
+        and make_url(settings.database_url).get_backend_name() == "postgresql"
+    ):
+        raise SystemExit(
+            "Refusing to clear an implicitly configured PostgreSQL database. "
+            "Supply --db URL to select the target or use --no-clear to keep existing rows."
+        )
+
     db = Database(settings.database_url)
     try:
         if args.clear:
@@ -699,7 +710,11 @@ def main() -> None:
         action="store_false",
         help="Idempotent: skip records whose key already exists.",
     )
-    parser.add_argument("--db", default=None, help="Override database URL.")
+    parser.add_argument(
+        "--db",
+        default=None,
+        help="Override the configured database URL. Required when clearing PostgreSQL.",
+    )
     args = parser.parse_args()
     asyncio.run(_main(args))
 
