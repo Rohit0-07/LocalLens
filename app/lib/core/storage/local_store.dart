@@ -76,13 +76,14 @@ class LocalStore {
     required String accessToken,
     required Object userId,
   }) async {
-    await _sessionBox?.put(_tokenKey, accessToken);
-    await _sessionBox?.put(_userIdKey, userId.toString());
+    await _sessionBox?.putAll({
+      _tokenKey: accessToken,
+      _userIdKey: userId.toString(),
+    });
   }
 
   Future<void> clearSession() async {
-    await _sessionBox?.delete(_tokenKey);
-    await _sessionBox?.delete(_userIdKey);
+    await _sessionBox?.deleteAll([_tokenKey, _userIdKey]);
   }
 
   String? loadDraft() => _draftsBox?.get(_draftKey);

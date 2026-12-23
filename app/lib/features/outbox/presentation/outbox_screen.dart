@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/app_strings.dart';
+import '../../compose/data/offline_outbox_queue.dart';
 import '../../compose/domain/compose_draft.dart';
 import '../../compose/presentation/compose_providers.dart';
 import '../../feed/presentation/feed_providers.dart';
@@ -15,33 +16,35 @@ class OutboxScreen extends ConsumerStatefulWidget {
 }
 
 class _OutboxScreenState extends ConsumerState<OutboxScreen> {
-  bool _syncing = false;
-  bool _syncedAnything = false;
+  OfflineOutboxQueue? _syncingQueue;
+  OfflineOutboxQueue? _syncedQueue;
 
-  Future<void> _syncNow() async {
+  Future<void> _syncNow(OfflineOutboxQueue outbox) async {
+    if (!outbox.isActive) return;
     setState(() {
-      _syncing = true;
-      _syncedAnything = false;
+      _syncingQueue = outbox;
+      _syncedQueue = null;
     });
     try {
-      final outbox = ref.read(offlineOutboxProvider);
       final synced = await outbox.flush();
-      if (!mounted) return;
-      setState(() => _syncedAnything = synced > 0);
+      if (!mounted || !outbox.isActive) return;
+      setState(() => _syncedQueue = synced > 0 ? outbox : null);
       if (synced > 0) ref.invalidate(multiTypeFeedProvider);
       if (synced > 0) ref.invalidate(mapPinsNotifierProvider);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !outbox.isActive) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('outbox_failed_partial'))),
       );
     } finally {
-      if (mounted) setState(() => _syncing = false);
+      if (mounted && identical(_syncingQueue, outbox)) {
+        setState(() => _syncingQueue = null);
+      }
     }
   }
 
-  Future<void> _deleteItem(int index) async {
-    await ref.read(offlineOutboxProvider).removeAt(index);
+  Future<void> _deleteItem(OfflineOutboxQueue outbox, int index) async {
+    await outbox.removeAt(index);
     if (mounted) setState(() {});
   }
 
@@ -49,7 +52,9 @@ class _OutboxScreenState extends ConsumerState<OutboxScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final items = ref.watch(offlineOutboxProvider).getPendingQueue();
+    final outbox = ref.watch(offlineOutboxProvider);
+    final items = outbox.getPendingQueue();
+    final syncing = identical(_syncingQueue, outbox);
 
     return Scaffold(
       appBar: AppBar(
@@ -59,16 +64,16 @@ class _OutboxScreenState extends ConsumerState<OutboxScreen> {
             key: const Key('outboxRefreshButton'),
             tooltip: context.tr('outbox_sync_now'),
             icon: const Icon(Icons.cloud_upload_outlined),
-            onPressed: _syncing ? null : _syncNow,
+            onPressed: syncing ? null : () => _syncNow(outbox),
           ),
         ],
       ),
-      body: _syncing
+      body: syncing
           ? const Center(child: CircularProgressIndicator())
           : items.isEmpty
-              ? _EmptyOutbox(synced: _syncedAnything)
+              ? _EmptyOutbox(synced: identical(_syncedQueue, outbox))
               : RefreshIndicator(
-                  onRefresh: _syncNow,
+                  onRefresh: () => _syncNow(outbox),
                   child: ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: items.length + 1,
@@ -89,7 +94,7 @@ class _OutboxScreenState extends ConsumerState<OutboxScreen> {
                       final draft = items[index];
                       return _OutboxItemCard(
                         draft: draft,
-                        onDelete: () => _deleteItem(index),
+                        onDelete: () => _deleteItem(outbox, index),
                       );
                     },
                   ),

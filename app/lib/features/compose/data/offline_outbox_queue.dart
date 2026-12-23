@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/storage/local_store.dart';
+import '../../auth/domain/session.dart';
 import '../../feed/domain/feed_repository.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../domain/captured_media.dart';
@@ -31,16 +34,75 @@ class _UploadedMedia {
 }
 
 class OfflineOutboxQueue {
-  OfflineOutboxQueue(this._localStore, this._feedRepository, this._mediaService);
+  OfflineOutboxQueue(
+    this._localStore,
+    this._feedRepository,
+    this._mediaService, {
+    required Session? session,
+    required String apiBaseUrl,
+    required this._isSessionCurrent,
+  }) : _session = session,
+       _scope = _storageScope(session, apiBaseUrl);
+
+  static String? _storageScope(Session? session, String apiBaseUrl) {
+    if (session == null || session.isGuest || session.accessToken.isEmpty) {
+      return null;
+    }
+    final userId = session.userId.toString();
+    if (userId.isEmpty || userId.startsWith('guest')) return null;
+
+    // Hive limits string key length. Hash the account and full base URL so
+    // scopes stay distinct without storing credentials in key names.
+    return sha256
+        .convert(utf8.encode(jsonEncode([apiBaseUrl, userId])))
+        .toString();
+  }
 
   final LocalStore _localStore;
   final FeedRepository _feedRepository;
   final MediaService _mediaService;
+  final Session? _session;
+  final bool Function() _isSessionCurrent;
+  final String? _scope;
+  bool _invalidated = false;
 
-  static const String _outboxKey = 'locallens_outbox_queue_v1';
-  static const String _attemptsKey = 'locallens_outbox_attempts_v1';
-  static const String _uploadsKey = 'locallens_outbox_uploads_v1';
+  String get _outboxKey => 'locallens_outbox_queue_v2_$_scope';
+  String get _attemptsKey => 'locallens_outbox_attempts_v2_$_scope';
+  String get _uploadsKey => 'locallens_outbox_uploads_v2_$_scope';
   static const int _maxAttempts = 5;
+
+  // Reading the current config can dispose this queue synchronously if an
+  // API base URL change was waiting for Riverpod to recompute it.
+  bool get _isCurrentScope =>
+      !_invalidated && _scope != null && _isSessionCurrent() && !_invalidated;
+
+  bool get isActive {
+    final session = _session;
+    return _isCurrentScope &&
+        session != null &&
+        _localStore.restoreAccessToken() == session.accessToken &&
+        _localStore.restoreUserId() == session.userId.toString();
+  }
+
+  void invalidate() => _invalidated = true;
+
+  void requireActiveSession() {
+    if (!isActive) {
+      throw ApiUnauthorizedException(
+        statusCode: 401,
+        code: 'unauthorized',
+        message: 'Session expired',
+      );
+    }
+  }
+
+  /// Captures permission to save one in-progress submission to its original
+  /// owner if the session changes while preparing or sending it.
+  Future<void> Function(ComposeDraft, List<MediaUploadResult?>)
+  bindSubmission() {
+    requireActiveSession();
+    return _enqueue;
+  }
 
   int get pendingCount => getPendingQueue().length;
 
@@ -56,7 +118,8 @@ class OfflineOutboxQueue {
   }
 
   Future<int> _flushInternal() async {
-    final queue = getPendingQueue();
+    if (!isActive) return 0;
+    final queue = _loadQueue();
     if (queue.isEmpty) return 0;
 
     final attempts = _loadAttempts();
@@ -65,11 +128,16 @@ class OfflineOutboxQueue {
     int successCount = 0;
     final remaining = <ComposeDraft>[];
 
-    for (final draft in queue) {
+    var index = 0;
+    drafts:
+    for (; index < queue.length; index++) {
+      if (!isActive) break;
+      final draft = queue[index];
       if ((attempts[draft.id] ?? 0) >= _maxAttempts) {
         // Permanently failing draft; drop it rather than retry forever.
+        if (!await _deleteUnlinkedMedia(uploads[draft.id] ?? [])) break;
         attempts.remove(draft.id);
-        await _deleteUnlinkedMedia(uploads.remove(draft.id) ?? <_UploadedMedia?>[]);
+        uploads.remove(draft.id);
         continue;
       }
       try {
@@ -89,6 +157,7 @@ class OfflineOutboxQueue {
             mediaUrls.add(existing.url);
             continue;
           }
+          if (!isActive) break drafts;
           final result = await _uploadMedia(draft.media[i], draft.isFuzzed);
           while (uploaded.length <= i) {
             uploaded.add(null);
@@ -96,6 +165,7 @@ class OfflineOutboxQueue {
           uploaded[i] = _UploadedMedia(result.id, result.url);
           mediaUrls.add(result.url);
         }
+        if (!isActive) break;
         await _feedRepository.createIssue(
           title: draft.title,
           description: draft.description,
@@ -111,26 +181,29 @@ class OfflineOutboxQueue {
         attempts.remove(draft.id);
         successCount++;
       } catch (e) {
+        if (!isActive) break;
         // Permanent validation failures (invalid_image, media_too_large, 400
         // base64) will never succeed on retry — drop immediately instead of
         // burning the 5-attempt budget and misleading the user with lingering
         // outbox entries.
-        if (_isValidationError(e)) {
-          await _deleteUnlinkedMedia(uploads.remove(draft.id) ?? <_UploadedMedia?>[]);
-          attempts.remove(draft.id);
-          continue;
-        }
-        attempts[draft.id] = (attempts[draft.id] ?? 0) + 1;
-        if ((attempts[draft.id] ?? 0) < _maxAttempts) {
+        final permanent = _isValidationError(e);
+        final attempt = (attempts[draft.id] ?? 0) + 1;
+        if (!permanent) attempts[draft.id] = attempt;
+        if (!permanent && attempt < _maxAttempts) {
           remaining.add(draft);
         } else {
           // Draft exceeded its retry budget; roll back media that were
           // uploaded but never linked to an issue, mirroring the direct path.
-          await _deleteUnlinkedMedia(uploads.remove(draft.id) ?? <_UploadedMedia?>[]);
+          if (!await _deleteUnlinkedMedia(uploads[draft.id] ?? [])) break;
+          uploads.remove(draft.id);
+          if (permanent) attempts.remove(draft.id);
         }
       }
     }
 
+    // The keys still belong to this queue's owner after invalidation. Preserve
+    // interrupted work and retain the result of any already confirmed publish.
+    remaining.addAll(queue.skip(index));
     await _saveQueue(remaining);
     await _saveAttempts(attempts);
     await _saveUploads(uploads);
@@ -143,7 +216,9 @@ class OfflineOutboxQueue {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return {};
-      return decoded.map((k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0));
+      return decoded.map(
+        (k, v) => MapEntry(k as String, (v as num?)?.toInt() ?? 0),
+      );
     } catch (_) {
       return {};
     }
@@ -162,9 +237,7 @@ class OfflineOutboxQueue {
       return decoded.map(
         (k, v) => MapEntry(
           k as String,
-          (v as List<Object?>?)
-                  ?.map(_UploadedMedia.fromJson)
-                  .toList() ??
+          (v as List<Object?>?)?.map(_UploadedMedia.fromJson).toList() ??
               <_UploadedMedia?>[],
         ),
       );
@@ -176,32 +249,39 @@ class OfflineOutboxQueue {
   Future<void> _saveUploads(Map<String, List<_UploadedMedia?>> uploads) async {
     await _localStore.setString(
       _uploadsKey,
-      jsonEncode(uploads.map(
-        (k, v) => MapEntry(k, v.map((e) => e?.toJson()).toList()),
-      )),
+      jsonEncode(
+        uploads.map((k, v) => MapEntry(k, v.map((e) => e?.toJson()).toList())),
+      ),
     );
   }
 
   /// Deletes server media rows that were uploaded but never linked to an
   /// issue, mirroring the direct-publish path's rollback.
-  Future<void> _deleteUnlinkedMedia(List<_UploadedMedia?> uploaded) async {
-    for (final entry in uploaded) {
-      final id = entry?.id;
+  Future<bool> _deleteUnlinkedMedia(List<_UploadedMedia?> uploaded) async {
+    for (var index = 0; index < uploaded.length; index++) {
+      final id = uploaded[index]?.id;
       if (id == null || id.isEmpty) continue;
+      if (!isActive) return false;
       try {
         await _mediaService.deleteMedia(id);
+        uploaded[index] = null;
       } catch (_) {}
     }
+    return true;
   }
 
   bool _isValidationError(Object e) {
     if (e is MediaUploadException) return e.isValidationError;
-    if (e is ApiServerException) return e.statusCode >= 400 && e.statusCode < 500;
+    if (e is ApiServerException) {
+      return e.statusCode >= 400 && e.statusCode < 500;
+    }
     if (e is FormatException) return true;
     return false;
   }
 
-  List<ComposeDraft> getPendingQueue() {
+  List<ComposeDraft> getPendingQueue() => _isCurrentScope ? _loadQueue() : [];
+
+  List<ComposeDraft> _loadQueue() {
     final raw = _localStore.getString(_outboxKey);
     if (raw == null || raw.isEmpty) return [];
     try {
@@ -215,20 +295,34 @@ class OfflineOutboxQueue {
   }
 
   Future<void> enqueue(ComposeDraft draft) async {
-    final queue = getPendingQueue();
-    queue.add(draft);
-    await _saveQueue(queue);
+    if (isActive) await _enqueue(draft, const []);
+  }
+
+  Future<void> _enqueue(
+    ComposeDraft draft,
+    List<MediaUploadResult?> uploaded,
+  ) async {
+    if (uploaded.any((entry) => entry != null)) {
+      final uploads = _loadUploads();
+      uploads[draft.id] = [
+        for (final entry in uploaded)
+          if (entry == null) null else _UploadedMedia(entry.id, entry.url),
+      ];
+      await _saveUploads(uploads);
+    }
+    await _saveQueue(_loadQueue()..add(draft));
   }
 
   Future<void> removeAt(int index) async {
-    final queue = getPendingQueue();
+    if (!isActive) return;
+    final queue = _loadQueue();
     if (index < 0 || index >= queue.length) return;
     queue.removeAt(index);
     await _saveQueue(queue);
   }
 
   Future<void> removeAll() async {
-    await _saveQueue([]);
+    if (isActive) await _saveQueue([]);
   }
 
   Future<void> _saveQueue(List<ComposeDraft> queue) async {

@@ -43,23 +43,21 @@ class _OfflineSyncWorkerState extends ConsumerState<OfflineSyncWorker> {
   Future<void> _triggerOutboxSync() async {
     try {
       final outbox = ref.read(offlineOutboxProvider);
+      final startedAsOwner = outbox.isActive;
       final synced = await outbox.flush();
+      if (!mounted || (startedAsOwner && !outbox.isActive)) return;
       if (synced > 0) {
         ref.invalidate(multiTypeFeedProvider);
         ref.invalidate(mapPinsNotifierProvider);
-        if (mounted) {
-          ref.read(appMessengerProvider.notifier).show(
-                'Back online — $synced report(s) published',
-                type: ToastType.success,
-              );
-        }
+        ref.read(appMessengerProvider.notifier).show(
+              'Back online — $synced report(s) published',
+              type: ToastType.success,
+            );
       } else {
-        if (mounted) {
-          ref.read(appMessengerProvider.notifier).show(
-                'Back online — synchronizing outbox queue',
-                type: ToastType.info,
-              );
-        }
+        ref.read(appMessengerProvider.notifier).show(
+              'Back online — synchronizing outbox queue',
+              type: ToastType.info,
+            );
       }
     } catch (_) {
       // Ignored or logged by queue failure handler

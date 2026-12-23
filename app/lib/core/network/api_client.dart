@@ -7,7 +7,8 @@ class ApiClient {
     required String baseUrl,
     required String? Function() accessTokenProvider,
     void Function()? onUnauthorized,
-  }) : _dio = Dio(
+  }) : _accessTokenProvider = accessTokenProvider,
+       _dio = Dio(
          BaseOptions(
            baseUrl: baseUrl,
            connectTimeout: const Duration(seconds: 10),
@@ -15,14 +16,34 @@ class ApiClient {
            headers: {'Accept': 'application/json'},
          ),
        ) {
-    _dio.interceptors.add(_AuthInterceptor(accessTokenProvider, onUnauthorized));
+    _dio.interceptors.add(
+      _AuthInterceptor(accessTokenProvider, onUnauthorized),
+    );
   }
 
   final Dio _dio;
+  final String? Function() _accessTokenProvider;
+
+  Options _requestOptions({ResponseType? responseType}) {
+    // Dio invokes interceptors asynchronously. Capture the credential at the
+    // call site so requests retain the caller's session during an account switch.
+    final token = _accessTokenProvider();
+    return Options(
+      responseType: responseType,
+      headers: {
+        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      },
+      extra: {_AuthInterceptor._requestTokenKey: token},
+    );
+  }
 
   Future<dynamic> getJson(String path, {Map<String, dynamic>? query}) async {
     try {
-      final response = await _dio.get<dynamic>(path, queryParameters: query);
+      final response = await _dio.get<dynamic>(
+        path,
+        queryParameters: query,
+        options: _requestOptions(),
+      );
       return response.data;
     } on DioException catch (error) {
       throw mapDioException(error);
@@ -38,7 +59,7 @@ class ApiClient {
       final response = await _dio.post<dynamic>(
         path,
         data: body,
-        options: Options(
+        options: _requestOptions(
           responseType: expectNoContent
               ? ResponseType.plain
               : ResponseType.json,
@@ -50,14 +71,12 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> patchJson(
-    String path, {
-    Object? body,
-  }) async {
+  Future<dynamic> patchJson(String path, {Object? body}) async {
     try {
       final response = await _dio.patch<dynamic>(
         path,
         data: body,
+        options: _requestOptions(),
       );
       return response.data;
     } on DioException catch (error) {
@@ -65,14 +84,12 @@ class ApiClient {
     }
   }
 
-  Future<dynamic> deleteJson(
-    String path, {
-    Object? body,
-  }) async {
+  Future<dynamic> deleteJson(String path, {Object? body}) async {
     try {
       final response = await _dio.delete<dynamic>(
         path,
         data: body,
+        options: _requestOptions(),
       );
       return response.data;
     } on DioException catch (error) {
@@ -84,21 +101,14 @@ class ApiClient {
 class _AuthInterceptor extends Interceptor {
   _AuthInterceptor(this._accessTokenProvider, this._onUnauthorized);
 
+  static const _requestTokenKey = 'requestToken';
   final String? Function() _accessTokenProvider;
   final void Function()? _onUnauthorized;
 
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    final token = _accessTokenProvider();
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $token';
-    }
-    handler.next(options);
-  }
-
-  @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    if (err.response?.statusCode == 401) {
+    if (err.response?.statusCode == 401 &&
+        err.requestOptions.extra[_requestTokenKey] == _accessTokenProvider()) {
       _onUnauthorized?.call();
     }
     handler.next(err);

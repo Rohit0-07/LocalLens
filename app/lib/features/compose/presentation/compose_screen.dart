@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/app_strings.dart';
+import '../../../core/network/api_exceptions.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -312,8 +313,9 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   }
 
   Future<void> _publish() async {
+    final outbox = ref.read(offlineOutboxProvider);
     final current = ref.read(composeControllerProvider);
-    if (current.latitude != null && current.longitude != null) {
+    if (outbox.isActive && current.latitude != null && current.longitude != null) {
       final repo = ref.read(feedRepositoryProvider);
       try {
         final dups = await repo.checkNearDuplicates(
@@ -332,12 +334,15 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     bool success = false;
     String? errorMessage;
     try {
+      outbox.requireActiveSession();
       success = await ref
           .read(composeControllerProvider.notifier)
           .submit(media: _attachedMediaList.toList());
     } catch (e) {
       if (!mounted) return;
-      errorMessage = e.toString().replaceFirst('Exception: ', '').replaceFirst('MediaUploadException', 'Upload');
+      errorMessage = e is ApiUnauthorizedException
+          ? context.tr('session_expired')
+          : e.toString().replaceFirst('Exception: ', '').replaceFirst('MediaUploadException', 'Upload');
       // Validation failures are surfaced directly; never navigate to feed.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -347,7 +352,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       );
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !outbox.isActive) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

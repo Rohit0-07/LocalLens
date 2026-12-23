@@ -4,15 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_lens/core/storage/local_store.dart';
+import 'package:local_lens/features/auth/domain/session.dart';
+import 'package:local_lens/features/auth/presentation/auth_providers.dart';
 import 'package:local_lens/features/compose/data/media_service.dart';
 import 'package:local_lens/features/compose/data/offline_outbox_queue.dart';
 import 'package:local_lens/features/compose/domain/compose_draft.dart';
+import 'package:local_lens/features/compose/presentation/compose_providers.dart';
 import 'package:local_lens/features/compose/presentation/compose_screen.dart';
+import 'package:local_lens/features/outbox/presentation/outbox_screen.dart';
 
 import '../../helpers.dart';
 
+const _owner = Session(accessToken: 'owner-token', userId: 1);
+
 class MemoryLocalStore implements LocalStore {
   final Map<String, String> _storage = {};
+  Session? _session = _owner;
 
   @override
   String? getString(String key) => _storage[key];
@@ -26,7 +33,7 @@ class MemoryLocalStore implements LocalStore {
   Future<void> clearDraft() async => _storage.remove('current_draft');
 
   @override
-  Future<void> clearSession() async {}
+  Future<void> clearSession() async => _session = null;
 
   @override
   Future<void> init() async {}
@@ -38,10 +45,10 @@ class MemoryLocalStore implements LocalStore {
   String? loadOutbox() => _storage['pending_outbox'];
 
   @override
-  String? restoreAccessToken() => null;
+  String? restoreAccessToken() => _session?.accessToken;
 
   @override
-  String? restoreUserId() => null;
+  String? restoreUserId() => _session?.userId.toString();
 
   @override
   Future<void> saveDraft(String json) async => _storage['current_draft'] = json;
@@ -50,7 +57,9 @@ class MemoryLocalStore implements LocalStore {
   Future<void> saveOutbox(String json) async => _storage['pending_outbox'] = json;
 
   @override
-  Future<void> saveSession({required String accessToken, required Object userId}) async {}
+  Future<void> saveSession({required String accessToken, required Object userId}) async {
+    _session = Session(accessToken: accessToken, userId: userId);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -64,7 +73,14 @@ void main() {
       final fakeRepo = FakeFeedRepository();
       final store = MemoryLocalStore();
       final fakeMediaService = FakeMediaService();
-      final outbox = OfflineOutboxQueue(store, fakeRepo, fakeMediaService);
+      final outbox = OfflineOutboxQueue(
+        store,
+        fakeRepo,
+        fakeMediaService,
+        session: _owner,
+        apiBaseUrl: 'https://api.example.test/api/v1',
+        isSessionCurrent: () => true,
+      );
 
       const draft = ComposeDraft(
         title: 'Broken streetlight at corner',
@@ -85,6 +101,36 @@ void main() {
       final flushedCount = await outbox.flush();
       expect(flushedCount, 1);
       expect(outbox.getPendingQueue(), isEmpty);
+    });
+
+    testWidgets('a stale delete callback cannot affect the new account', (tester) async {
+      final container = ProviderContainer(overrides: [
+        localStoreProvider.overrideWithValue(MemoryLocalStore()),
+        mediaServiceProvider.overrideWithValue(FakeMediaService()),
+        ...mockOverrides(feedRepository: FakeFeedRepository()),
+      ]);
+      addTearDown(container.dispose);
+      final outbox = container.read(offlineOutboxProvider);
+      await outbox.enqueue(const ComposeDraft(id: 'a', title: 'First account report'));
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: OutboxScreen()),
+      ));
+      final delete = tester.widget<IconButton>(
+        find.byKey(const Key('outboxDelete_First account report')),
+      ).onPressed!;
+
+      final sessions = container.read(sessionProvider.notifier);
+      await sessions.signIn(const Session(accessToken: 'other-token', userId: 2));
+      final current = container.read(offlineOutboxProvider);
+      await current.enqueue(const ComposeDraft(id: 'b', title: 'Second account report'));
+      delete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('First account report'), findsNothing);
+      expect(find.text('Second account report'), findsOneWidget);
+      await sessions.signIn(_owner);
+      expect(container.read(offlineOutboxProvider).pendingCount, 1);
     });
 
     testWidgets('ComposeScreen renders Fuzz, Shield, and Near-Duplicate buttons',

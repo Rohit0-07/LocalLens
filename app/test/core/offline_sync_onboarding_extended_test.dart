@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_lens/core/feedback/app_infrastructure.dart';
+import 'package:local_lens/core/feedback/app_messenger.dart';
 import 'package:local_lens/core/network/connectivity.dart';
 import 'package:local_lens/core/network/offline_sync_worker.dart';
 import 'package:local_lens/core/router/app_router.dart';
@@ -12,10 +13,10 @@ import 'package:local_lens/core/router/route_paths.dart';
 import 'package:local_lens/core/storage/local_store.dart';
 import 'package:local_lens/features/auth/domain/session.dart';
 import 'package:local_lens/features/auth/presentation/auth_providers.dart';
-import 'package:local_lens/features/compose/data/offline_outbox_queue.dart';
 import 'package:local_lens/features/compose/data/media_service.dart';
 import 'package:local_lens/features/compose/domain/compose_draft.dart';
 import 'package:local_lens/features/compose/presentation/compose_providers.dart';
+import 'package:local_lens/features/feed/domain/issue.dart';
 import 'package:local_lens/features/feed/presentation/feed_providers.dart';
 import 'package:local_lens/features/feed/presentation/feed_screen.dart';
 import 'package:local_lens/features/issue_detail/presentation/screens/issue_detail_screen.dart';
@@ -35,6 +36,7 @@ import '../helpers.dart';
 class ExtendedTestLocalStore implements LocalStore {
   final Map<String, String> _storage = {};
   bool _completedOnboarding = false;
+  Session? _session;
 
   @override
   bool hasCompletedOnboarding() => _completedOnboarding;
@@ -69,19 +71,21 @@ class ExtendedTestLocalStore implements LocalStore {
   Future<void> clearDraft() async => _storage.remove('current_draft');
 
   @override
-  Future<void> clearSession() async {}
+  Future<void> clearSession() async => _session = null;
 
   @override
   Future<void> init() async {}
 
   @override
-  String? restoreAccessToken() => null;
+  String? restoreAccessToken() => _session?.accessToken;
 
   @override
-  String? restoreUserId() => null;
+  String? restoreUserId() => _session?.userId.toString();
 
   @override
-  Future<void> saveSession({required String accessToken, required Object userId}) async {}
+  Future<void> saveSession({required String accessToken, required Object userId}) async {
+    _session = Session(accessToken: accessToken, userId: userId);
+  }
 
   @override
   String? getWardDetailCache(String slug) => _storage['ward_detail_$slug'];
@@ -106,6 +110,27 @@ class TestConnectivitySource implements ConnectivitySource {
   }
 
   Future<void> close() => _controller.close();
+}
+
+class _PendingFeedRepository extends FakeFeedRepository {
+  final result = Completer<Issue>();
+  bool dispatched = false;
+
+  @override
+  Future<Issue> createIssue({
+    required String title,
+    required String description,
+    required String category,
+    required double latitude,
+    required double longitude,
+    required bool isAnonymous,
+    bool isFuzzed = false,
+    bool isShielded = false,
+    List<String> mediaUrls = const [],
+  }) {
+    dispatched = true;
+    return result.future;
+  }
 }
 
 class _TestSessionController extends SessionController {
@@ -314,7 +339,19 @@ void main() {
 
       final store = ExtendedTestLocalStore();
       final fakeFeedRepo = FakeFeedRepository();
-      final outboxQueue = OfflineOutboxQueue(store, fakeFeedRepo, MediaService());
+      final container = ProviderContainer(
+        overrides: [
+          connectivitySourceProvider.overrideWithValue(connectivitySource),
+          localStoreProvider.overrideWithValue(store),
+          feedRepositoryProvider.overrideWithValue(fakeFeedRepo),
+          mediaServiceProvider.overrideWithValue(MediaService()),
+        ],
+      );
+      addTearDown(container.dispose);
+      final sessions = container.read(sessionProvider.notifier);
+      const firstAccount = Session(accessToken: 'first-account', userId: 1);
+      await sessions.signIn(firstAccount);
+      final outboxQueue = container.read(offlineOutboxProvider);
 
       // Enqueue a draft to outbox
       final draft = const ComposeDraft(
@@ -326,16 +363,6 @@ void main() {
       );
       await outboxQueue.enqueue(draft);
       expect(outboxQueue.getPendingQueue().length, 1);
-
-      final container = ProviderContainer(
-        overrides: [
-          connectivitySourceProvider.overrideWithValue(connectivitySource),
-          localStoreProvider.overrideWithValue(store),
-          feedRepositoryProvider.overrideWithValue(fakeFeedRepo),
-          offlineOutboxProvider.overrideWithValue(outboxQueue),
-        ],
-      );
-      addTearDown(container.dispose);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -354,16 +381,58 @@ void main() {
       await tester.pump();
       expect(outboxQueue.getPendingQueue().length, 1);
 
+      await sessions.signIn(const Session(accessToken: 'second-account', userId: 2));
+      final activeOutbox = container.read(offlineOutboxProvider);
+      await activeOutbox.enqueue(draft.copyWith(title: 'Second account report'));
+
       // Transition to online -> triggers flush
       connectivitySource.emit(NetworkStatus.online);
       await tester.pump(Duration.zero);
       await tester.pump();
 
       // Pending queue should now be empty (flushed)
-      expect(outboxQueue.getPendingQueue().isEmpty, isTrue);
+      expect(activeOutbox.getPendingQueue(), isEmpty);
+      await sessions.signIn(firstAccount);
+      expect(container.read(offlineOutboxProvider).getPendingQueue().single.title,
+          draft.title);
 
       // Pump out timer
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('does not announce a former account’s completed publish', (tester) async {
+      final connectivity = TestConnectivitySource();
+      addTearDown(connectivity.close);
+      final repository = _PendingFeedRepository();
+      final container = ProviderContainer(overrides: [
+        connectivitySourceProvider.overrideWithValue(connectivity),
+        localStoreProvider.overrideWithValue(ExtendedTestLocalStore()),
+        feedRepositoryProvider.overrideWithValue(repository),
+      ]);
+      addTearDown(container.dispose);
+      final sessions = container.read(sessionProvider.notifier);
+      const firstAccount = Session(accessToken: 'first-account', userId: 1);
+      await sessions.signIn(firstAccount);
+      final outbox = container.read(offlineOutboxProvider);
+      await outbox.enqueue(const ComposeDraft(id: 'a', title: 'First account report'));
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: OfflineSyncWorker()),
+      ));
+
+      connectivity.emit(NetworkStatus.online);
+      await tester.pump();
+      await tester.pump();
+      expect(repository.dispatched, isTrue);
+      await sessions.signIn(const Session(accessToken: 'second-account', userId: 2));
+
+      repository.result.complete(buildIssue(title: 'First account report'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(container.read(appMessengerProvider), isEmpty);
+      await sessions.signIn(firstAccount);
+      expect(container.read(offlineOutboxProvider).getPendingQueue(), isEmpty);
     });
   });
 

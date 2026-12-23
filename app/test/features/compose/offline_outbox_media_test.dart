@@ -1,17 +1,27 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_lens/core/config/app_config_provider.dart';
 import 'package:local_lens/core/storage/local_store.dart';
+import 'package:local_lens/features/auth/domain/session.dart';
+import 'package:local_lens/features/auth/presentation/auth_providers.dart';
 import 'package:local_lens/features/compose/data/media_service.dart';
-import 'package:local_lens/features/compose/data/offline_outbox_queue.dart';
 import 'package:local_lens/features/compose/domain/captured_media.dart';
 import 'package:local_lens/features/compose/domain/compose_draft.dart';
+import 'package:local_lens/features/compose/presentation/compose_providers.dart';
 import 'package:local_lens/features/feed/domain/issue.dart';
+import 'package:local_lens/features/feed/presentation/feed_providers.dart';
 
 import '../../helpers.dart';
 
+const _alice = Session(accessToken: 'alice-token', userId: 1);
+const _bob = Session(accessToken: 'bob-token', userId: 2);
+
 class MemoryLocalStore implements LocalStore {
   final Map<String, String> _storage = {};
+  Session? _session = _alice;
 
   @override
   String? getString(String key) => _storage[key];
@@ -25,7 +35,7 @@ class MemoryLocalStore implements LocalStore {
   Future<void> clearDraft() async => _storage.remove('current_draft');
 
   @override
-  Future<void> clearSession() async {}
+  Future<void> clearSession() async => _session = null;
 
   @override
   Future<void> init() async {}
@@ -37,10 +47,10 @@ class MemoryLocalStore implements LocalStore {
   String? loadOutbox() => _storage['pending_outbox'];
 
   @override
-  String? restoreAccessToken() => null;
+  String? restoreAccessToken() => _session?.accessToken;
 
   @override
-  String? restoreUserId() => null;
+  String? restoreUserId() => _session?.userId.toString();
 
   @override
   Future<void> saveDraft(String json) async => _storage['current_draft'] = json;
@@ -49,7 +59,9 @@ class MemoryLocalStore implements LocalStore {
   Future<void> saveOutbox(String json) async => _storage['pending_outbox'] = json;
 
   @override
-  Future<void> saveSession({required String accessToken, required Object userId}) async {}
+  Future<void> saveSession({required String accessToken, required Object userId}) async {
+    _session = Session(accessToken: accessToken, userId: userId);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -81,6 +93,8 @@ class UploadCall {
 class FakeMediaService extends MediaService {
   final List<UploadCall> uploadCalls = [];
   final List<String> deleteCalls = [];
+  Future<void> Function()? onUpload;
+  Future<void> Function()? onDelete;
 
   @override
   Future<MediaUploadResult> uploadMedia({
@@ -103,6 +117,7 @@ class FakeMediaService extends MediaService {
       filename: filename,
       url: url,
     ));
+    await onUpload?.call();
     final verified = isInAppCamera && capturedLat != null && capturedLng != null;
     return MediaUploadResult(
       id: 'media_${uploadCalls.length}',
@@ -121,6 +136,7 @@ class FakeMediaService extends MediaService {
   @override
   Future<void> deleteMedia(String mediaId) async {
     deleteCalls.add(mediaId);
+    await onDelete?.call();
   }
 
   @override
@@ -153,6 +169,7 @@ class CreateIssueCall {
 
 class TrackingFeedRepository extends FakeFeedRepository {
   final List<CreateIssueCall> createIssueCalls = [];
+  Future<void> Function()? beforeCreateResult;
 
   @override
   Future<Issue> createIssue({
@@ -177,6 +194,7 @@ class TrackingFeedRepository extends FakeFeedRepository {
       isShielded: isShielded,
       mediaUrls: List.of(mediaUrls),
     ));
+    await beforeCreateResult?.call();
     return buildIssue(title: title);
   }
 }
@@ -219,13 +237,28 @@ class FlakyFeedRepository extends TrackingFeedRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  ProviderContainer buildContainer(
+    MemoryLocalStore store,
+    TrackingFeedRepository feedRepository,
+    FakeMediaService mediaService,
+  ) {
+    final container = ProviderContainer(overrides: [
+      localStoreProvider.overrideWithValue(store),
+      feedRepositoryProvider.overrideWithValue(feedRepository),
+      mediaServiceProvider.overrideWithValue(mediaService),
+    ]);
+    addTearDown(container.dispose);
+    return container;
+  }
+
   test(
       'flush uploads both captured media with metadata and creates issue with URLs + coords',
       () async {
     final store = MemoryLocalStore();
     final feedRepository = TrackingFeedRepository();
     final mediaService = FakeMediaService();
-    final outbox = OfflineOutboxQueue(store, feedRepository, mediaService);
+    final outbox = buildContainer(store, feedRepository, mediaService)
+        .read(offlineOutboxProvider);
 
     final t1 = DateTime.utc(2026, 8, 19, 9, 0);
     final t2 = DateTime.utc(2026, 8, 19, 9, 5);
@@ -284,7 +317,8 @@ void main() {
     final store = MemoryLocalStore();
     final feedRepository = FlakyFeedRepository()..remainingFailures = 1;
     final mediaService = FakeMediaService();
-    final outbox = OfflineOutboxQueue(store, feedRepository, mediaService);
+    final outbox = buildContainer(store, feedRepository, mediaService)
+        .read(offlineOutboxProvider);
 
     final draft = ComposeDraft(
       id: 'draft_1',
@@ -319,7 +353,8 @@ void main() {
     final store = MemoryLocalStore();
     final feedRepository = FlakyFeedRepository()..remainingFailures = 1000;
     final mediaService = FakeMediaService();
-    final outbox = OfflineOutboxQueue(store, feedRepository, mediaService);
+    final outbox = buildContainer(store, feedRepository, mediaService)
+        .read(offlineOutboxProvider);
 
     await outbox.enqueue(ComposeDraft(
       id: 'draft_2',
@@ -336,5 +371,176 @@ void main() {
     expect(outbox.getPendingQueue(), isEmpty);
     expect(mediaService.uploadCalls, hasLength(1));
     expect(mediaService.deleteCalls, ['media_1']);
+  });
+
+  test('scopes queue entries by account and full API base URL', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final container = buildContainer(store, repository, FakeMediaService());
+    final origin = container.read(runtimeApiBaseUrlProvider.notifier);
+    final sessions = container.read(sessionProvider.notifier);
+    const legacy = {
+      'locallens_outbox_queue_v1': '[{"title":"Legacy report"}]',
+      'locallens_outbox_attempts_v1': '{"legacy":4}',
+      'locallens_outbox_uploads_v1': '{"legacy":[]}',
+    };
+    for (final entry in legacy.entries) {
+      await store.setString(entry.key, entry.value);
+    }
+    origin.state = 'https://api.example.test/reports/v1';
+    final firstOutbox = container.read(offlineOutboxProvider);
+    expect(firstOutbox.getPendingQueue(), isEmpty);
+    await firstOutbox.enqueue(const ComposeDraft(id: 'a', title: 'Alice report'));
+
+    await sessions.signIn(_bob);
+    final secondOutbox = container.read(offlineOutboxProvider);
+    expect(secondOutbox.getPendingQueue(), isEmpty);
+    await secondOutbox.enqueue(const ComposeDraft(id: 'b', title: 'Bob report'));
+    await firstOutbox.removeAt(0);
+    expect(await secondOutbox.flush(), 1);
+    expect(repository.createIssueCalls.single.title, 'Bob report');
+
+    await sessions.signIn(_alice);
+    final originalOutbox = container.read(offlineOutboxProvider);
+    expect(originalOutbox.pendingCount, 1);
+    origin.state = 'https://api.example.test/testing/v1';
+    expect(originalOutbox.getPendingQueue(), isEmpty);
+    expect(container.read(offlineOutboxProvider).getPendingQueue(), isEmpty);
+    origin.state = 'https://api.example.test/reports/v1';
+    expect(
+      container.read(offlineOutboxProvider).getPendingQueue().single.title,
+      'Alice report',
+    );
+    for (final entry in legacy.entries) {
+      expect(store.getString(entry.key), entry.value);
+    }
+
+    await sessions.signIn(const Session(accessToken: 'guest-token', userId: 'guest:1'));
+    final guestOutbox = container.read(offlineOutboxProvider);
+    await guestOutbox.enqueue(const ComposeDraft(id: 'guest', title: 'Guest report'));
+    expect(guestOutbox.getPendingQueue(), isEmpty);
+    expect(await guestOutbox.flush(), 0);
+    await sessions.signOut();
+    final signedOut = container.read(offlineOutboxProvider);
+    expect(signedOut.getPendingQueue(), isEmpty);
+    expect(await signedOut.flush(), 0);
+    expect(repository.createIssueCalls, hasLength(1));
+  });
+
+  test('an interrupted upload resumes only after its owner signs back in', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final mediaService = FakeMediaService();
+    final container = buildContainer(store, repository, mediaService);
+    final sessions = container.read(sessionProvider.notifier);
+    final outbox = container.read(offlineOutboxProvider);
+    await outbox.enqueue(ComposeDraft(
+      id: 'a',
+      title: 'Alice report',
+      media: [
+        CapturedMedia(bytesBase64: 'aGVsbG8='),
+        CapturedMedia(bytesBase64: 'd29ybGQ='),
+      ],
+    ));
+    await outbox.enqueue(const ComposeDraft(id: 'a2', title: 'Alice second report'));
+    final started = Completer<void>();
+    final release = Completer<void>();
+    mediaService.onUpload = () {
+      started.complete();
+      return release.future;
+    };
+
+    final flushing = outbox.flush();
+    await started.future;
+    await sessions.signIn(_bob);
+    expect(container.read(offlineOutboxProvider).pendingCount, 0);
+    release.complete();
+    expect(await flushing, 0);
+    expect(mediaService.uploadCalls, hasLength(1));
+    expect(mediaService.deleteCalls, isEmpty);
+    expect(repository.createIssueCalls, isEmpty);
+
+    mediaService.onUpload = null;
+    await sessions.signIn(_alice);
+    final restored = container.read(offlineOutboxProvider);
+    expect(restored.pendingCount, 2);
+    expect(await restored.flush(), 2);
+    expect(mediaService.uploadCalls, hasLength(2));
+    expect(repository.createIssueCalls.first.mediaUrls, [
+      mediaService.uploadCalls.first.url,
+      mediaService.uploadCalls.last.url,
+    ]);
+  });
+
+  test('a confirmed publish retires after logout even if the same token is reused', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final container = buildContainer(store, repository, FakeMediaService());
+    final sessions = container.read(sessionProvider.notifier);
+    final outbox = container.read(offlineOutboxProvider);
+    await outbox.enqueue(const ComposeDraft(id: 'a', title: 'First report'));
+    await outbox.enqueue(const ComposeDraft(id: 'b', title: 'Second report'));
+    final started = Completer<void>();
+    final release = Completer<void>();
+    repository.beforeCreateResult = () {
+      started.complete();
+      return release.future;
+    };
+
+    final flushing = outbox.flush();
+    await started.future;
+    await sessions.signOut();
+    await sessions.signIn(_alice);
+    release.complete();
+    expect(await flushing, 1);
+    expect(await outbox.flush(), 0);
+    expect(repository.createIssueCalls.single.title, 'First report');
+    expect(
+      container.read(offlineOutboxProvider).getPendingQueue().single.title,
+      'Second report',
+    );
+  });
+
+  test('upload rollback stops when another account signs in', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final mediaService = FakeMediaService();
+    final container = buildContainer(store, repository, mediaService);
+    final sessions = container.read(sessionProvider.notifier);
+    final outbox = container.read(offlineOutboxProvider);
+    await outbox.enqueue(ComposeDraft(
+      id: 'a',
+      title: 'Alice report',
+      media: [
+        CapturedMedia(bytesBase64: 'aGVsbG8='),
+        CapturedMedia(bytesBase64: 'd29ybGQ='),
+      ],
+    ));
+    repository.beforeCreateResult = () async => throw const FormatException();
+    final started = Completer<void>();
+    final release = Completer<void>();
+    mediaService.onDelete = () {
+      started.complete();
+      return release.future;
+    };
+
+    final flushing = outbox.flush();
+    await started.future;
+    await sessions.signIn(_bob);
+    release.complete();
+    expect(await flushing, 0);
+    expect(mediaService.deleteCalls, ['media_1']);
+    expect(container.read(offlineOutboxProvider).pendingCount, 0);
+    mediaService.onDelete = null;
+    repository.beforeCreateResult = null;
+    await sessions.signIn(_alice);
+    final restored = container.read(offlineOutboxProvider);
+    expect(restored.pendingCount, 1);
+    expect(await restored.flush(), 1);
+    expect(mediaService.uploadCalls, hasLength(3));
+    expect(repository.createIssueCalls.last.mediaUrls, [
+      mediaService.uploadCalls.last.url,
+      mediaService.uploadCalls[1].url,
+    ]);
   });
 }

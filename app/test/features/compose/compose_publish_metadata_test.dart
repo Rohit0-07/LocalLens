@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:local_lens/core/services/location_service.dart';
 import 'package:local_lens/core/storage/local_store.dart';
+import 'package:local_lens/features/auth/domain/session.dart';
+import 'package:local_lens/features/auth/presentation/auth_providers.dart';
 import 'package:local_lens/features/compose/data/media_service.dart';
 import 'package:local_lens/features/compose/domain/captured_media.dart';
 import 'package:local_lens/features/compose/data/captured_media_store.dart';
@@ -15,8 +18,12 @@ import 'package:local_lens/features/feed/domain/issue.dart';
 
 import '../../helpers.dart';
 
+const _owner = Session(accessToken: 'owner-token', userId: 1);
+const _other = Session(accessToken: 'other-token', userId: 2);
+
 class MemoryLocalStore implements LocalStore {
   final Map<String, String> _storage = {};
+  Session? _session = _owner;
 
   @override
   String? getString(String key) => _storage[key];
@@ -30,7 +37,7 @@ class MemoryLocalStore implements LocalStore {
   Future<void> clearDraft() async => _storage.remove('current_draft');
 
   @override
-  Future<void> clearSession() async {}
+  Future<void> clearSession() async => _session = null;
 
   @override
   Future<void> init() async {}
@@ -42,10 +49,10 @@ class MemoryLocalStore implements LocalStore {
   String? loadOutbox() => _storage['pending_outbox'];
 
   @override
-  String? restoreAccessToken() => null;
+  String? restoreAccessToken() => _session?.accessToken;
 
   @override
-  String? restoreUserId() => null;
+  String? restoreUserId() => _session?.userId.toString();
 
   @override
   Future<void> saveDraft(String json) async => _storage['current_draft'] = json;
@@ -54,7 +61,9 @@ class MemoryLocalStore implements LocalStore {
   Future<void> saveOutbox(String json) async => _storage['pending_outbox'] = json;
 
   @override
-  Future<void> saveSession({required String accessToken, required Object userId}) async {}
+  Future<void> saveSession({required String accessToken, required Object userId}) async {
+    _session = Session(accessToken: accessToken, userId: userId);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -123,6 +132,7 @@ class UploadCall {
 class FakeMediaService extends MediaService {
   final List<UploadCall> uploadCalls = [];
   final List<String> deleteCalls = [];
+  Future<void> Function()? onUpload;
 
   @override
   Future<MediaUploadResult> uploadMedia({
@@ -145,6 +155,7 @@ class FakeMediaService extends MediaService {
       filename: filename,
       url: url,
     ));
+    await onUpload?.call();
     final verified = isInAppCamera && capturedLat != null && capturedLng != null;
     return MediaUploadResult(
       id: 'media_${uploadCalls.length}',
@@ -322,5 +333,69 @@ void main() {
     expect(issue.latitude, 19.11); // draft fallback
     expect(issue.longitude, 72.87); // draft fallback
     expect(issue.mediaUrls, hasLength(1));
+  });
+
+  test('submit keeps the session that started coordinate resolution', () async {
+    final mediaService = FakeMediaService();
+    final feedRepository = TrackingFeedRepository();
+    final container = buildContainer(
+      mediaService: mediaService,
+      feedRepository: feedRepository,
+    );
+    addTearDown(container.dispose);
+    final sessions = container.read(sessionProvider.notifier);
+    final controller = container.read(composeControllerProvider.notifier);
+    await controller.update(buildDraft());
+
+    final submitting = controller.submit();
+    await sessions.signIn(_other);
+    expect(await submitting, isFalse);
+    expect(feedRepository.createIssueCalls, isEmpty);
+    expect(container.read(offlineOutboxProvider).pendingCount, 0);
+
+    await sessions.signIn(_owner);
+    expect(container.read(offlineOutboxProvider).getPendingQueue().single.title,
+        buildDraft().title);
+  });
+
+  test('submit preserves a finished upload for its original account', () async {
+    final mediaService = FakeMediaService();
+    final feedRepository = TrackingFeedRepository();
+    final container = buildContainer(
+      mediaService: mediaService,
+      feedRepository: feedRepository,
+    );
+    addTearDown(container.dispose);
+    final sessions = container.read(sessionProvider.notifier);
+    final controller = container.read(composeControllerProvider.notifier);
+    await controller.update(buildDraft());
+    final started = Completer<void>();
+    final release = Completer<void>();
+    mediaService.onUpload = () {
+      started.complete();
+      return release.future;
+    };
+
+    final submitting = controller.submit(media: [
+      CapturedMedia(bytesBase64: 'aGVsbG8='),
+      CapturedMedia(bytesBase64: 'd29ybGQ='),
+    ]);
+    await started.future;
+    await sessions.signIn(_other);
+    release.complete();
+    expect(await submitting, isFalse);
+    expect(mediaService.uploadCalls, hasLength(1));
+    expect(mediaService.deleteCalls, isEmpty);
+    expect(feedRepository.createIssueCalls, isEmpty);
+    expect(container.read(offlineOutboxProvider).pendingCount, 0);
+
+    mediaService.onUpload = null;
+    await sessions.signIn(_owner);
+    final restored = container.read(offlineOutboxProvider);
+    expect(restored.pendingCount, 1);
+    expect(await restored.flush(), 1);
+    expect(mediaService.uploadCalls, hasLength(2));
+    expect(feedRepository.createIssueCalls.single.mediaUrls,
+        mediaService.uploadCalls.map((entry) => entry.url).toList());
   });
 }

@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config_provider.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/storage/storage_providers.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../../geo/presentation/providers/geo_providers.dart';
 import '../data/hive_draft_store.dart';
@@ -59,11 +61,21 @@ final savedDraftsProvider = FutureProvider.autoDispose<List<ComposeDraft>>(
 );
 
 final offlineOutboxProvider = Provider<OfflineOutboxQueue>((ref) {
-  return OfflineOutboxQueue(
+  final session = ref.watch(sessionProvider);
+  final config = ref.watch(appConfigProvider);
+  final container = ref.container;
+  final queue = OfflineOutboxQueue(
     ref.watch(localStoreProvider),
     ref.watch(feedRepositoryProvider),
     ref.watch(mediaServiceProvider),
+    session: session,
+    apiBaseUrl: config.apiBaseUrl,
+    isSessionCurrent: () =>
+        identical(container.read(sessionProvider), session) &&
+        identical(container.read(appConfigProvider), config),
   );
+  ref.onDispose(queue.invalidate);
+  return queue;
 });
 
 final nearDuplicateCheckProvider =
@@ -154,30 +166,30 @@ class ComposeController extends Notifier<ComposeDraft> {
   /// with the resulting media URLs. Falls back to the offline outbox on
   /// failure. Permanent 4xx validation errors (invalid image, bad payload) are
   /// surfaced directly instead of being queued — retries would never succeed.
-  Future<bool> submit({
-    List<CapturedMedia> media = const [],
-  }) async {
+  Future<bool> submit({List<CapturedMedia> media = const []}) async {
     _autosaveTimer?.cancel();
     final current = state;
     final repo = ref.read(feedRepositoryProvider);
     final outbox = ref.read(offlineOutboxProvider);
+    final saveToOutbox = outbox.bindSubmission();
+    final draftStore = ref.read(draftStoreProvider);
+    final mediaService = media.isEmpty ? null : ref.read(mediaServiceProvider);
+    final capturedMediaStore = media.isEmpty
+        ? null
+        : ref.read(capturedMediaStoreProvider);
 
     final coords = await resolveComposeCoords(ref, current, media);
     final lat = coords.lat;
     final lng = coords.lng;
 
-    List<String> mediaUrls = const [];
-    List<String> uploadedMediaIds = const [];
-    MediaService? mediaService;
+    final uploaded = List<MediaUploadResult?>.filled(media.length, null);
     bool directSuccess = false;
     try {
-      if (media.isNotEmpty) {
-        final svc = ref.read(mediaServiceProvider);
-        mediaService = svc;
-        final capturedMediaStore = ref.read(capturedMediaStoreProvider);
-        final results = <String>[];
-        for (final m in media) {
-          final result = await svc.uploadMedia(
+      if (mediaService != null) {
+        for (var index = 0; index < media.length; index++) {
+          outbox.requireActiveSession();
+          final m = media[index];
+          final result = await mediaService.uploadMedia(
             bytes: base64Decode(m.bytesBase64),
             isInAppCamera: true,
             capturedLat: m.capturedLat,
@@ -185,12 +197,13 @@ class ComposeController extends Notifier<ComposeDraft> {
             isFuzzed: current.isFuzzed,
             capturedAt: m.capturedAt,
           );
-          results.add(result.url);
-          uploadedMediaIds = [...uploadedMediaIds, result.id];
-          await capturedMediaStore.markUploaded(m.id, result.id);
+          uploaded[index] = result;
+          if (outbox.isActive) {
+            await capturedMediaStore!.markUploaded(m.id, result.id);
+          }
         }
-        mediaUrls = results;
       }
+      outbox.requireActiveSession();
       await repo.createIssue(
         title: current.title,
         description: current.description,
@@ -200,50 +213,52 @@ class ComposeController extends Notifier<ComposeDraft> {
         isAnonymous: current.isAnonymous,
         isFuzzed: current.isFuzzed,
         isShielded: current.isShielded,
-        mediaUrls: mediaUrls,
+        mediaUrls: uploaded.nonNulls.map((entry) => entry.url).toList(),
       );
       directSuccess = true;
     } catch (e) {
-      if (_isValidationError(e)) {
-        // Roll back any media that were uploaded before the validation failure
-        // so orphan server rows don't leak, then surface the error to the
-        // caller instead of hiding it in the outbox.
-        for (final mediaId in uploadedMediaIds) {
-          try {
-            await mediaService?.deleteMedia(mediaId);
-          } catch (_) {}
-        }
-        if (current.id.isNotEmpty) {
-          await ref.read(draftStoreProvider).deleteItem(current.id);
-        }
-        await ref.read(draftStoreProvider).clear();
-        state = const ComposeDraft();
-        rethrow;
-      }
-      // Roll back media that were uploaded but never linked to an issue, so
-      // the outbox retry doesn't duplicate them server-side.
-      for (final mediaId in uploadedMediaIds) {
+      for (var index = 0; index < uploaded.length; index++) {
+        final entry = uploaded[index];
+        if (entry == null) continue;
+        if (!outbox.isActive) break;
         try {
-          await mediaService?.deleteMedia(mediaId);
+          await mediaService!.deleteMedia(entry.id);
+          uploaded[index] = null;
         } catch (_) {}
       }
-      await outbox.enqueue(
+      if (outbox.isActive && _isValidationError(e)) {
+        await _finishSubmission(current, draftStore, outbox);
+        rethrow;
+      }
+      await saveToOutbox(
         current.copyWith(media: media, latitude: lat, longitude: lng),
+        outbox.isActive ? const [] : uploaded,
       );
-      directSuccess = false;
     }
 
-    if (current.id.isNotEmpty) {
-      await ref.read(draftStoreProvider).deleteItem(current.id);
-    }
-    await ref.read(draftStoreProvider).clear();
-    state = const ComposeDraft();
+    await _finishSubmission(current, draftStore, outbox);
     return directSuccess;
+  }
+
+  Future<void> _finishSubmission(
+    ComposeDraft current,
+    DraftStore draftStore,
+    OfflineOutboxQueue outbox,
+  ) async {
+    if (!outbox.isActive) return;
+    if (current.id.isNotEmpty) {
+      await draftStore.deleteItem(current.id);
+    }
+    if (!outbox.isActive) return;
+    await draftStore.clear();
+    if (outbox.isActive) state = const ComposeDraft();
   }
 
   bool _isValidationError(Object e) {
     if (e is MediaUploadException) return e.isValidationError;
-    if (e is ApiServerException) return e.statusCode >= 400 && e.statusCode < 500;
+    if (e is ApiServerException) {
+      return e.statusCode >= 400 && e.statusCode < 500;
+    }
     if (e is FormatException) return true;
     return false;
   }
