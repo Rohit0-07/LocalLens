@@ -1,0 +1,28 @@
+{
+ "schema_version":1,"diagram_type":"architecture",
+ "meta":{"locale":"en","title":"LocalLens proposed pilot deployment","output":"LocalLens-Architecture.html","quality_profile":"showcase","legend":{"mode":"hidden"}},
+ "layout":{"mode":"auto"},
+ "components":[
+ {"id":"phone","type":"frontend","label":"Flutter app","sublabel":"Hive outbox","detail":"The phone keeps a report until the server confirms it. Before launch, assign every draft a stable ID and bind it to the signed-in account. Build with API_BASE_URL pointing to the HTTPS origin plus /api/v1."},
+ {"id":"edge","type":"security","label":"Nginx","sublabel":"TLS and limits","detail":"Expose only HTTPS to the app. Automate renewal of an IP certificate when no domain is available. An existing domain can use Cloudflare with strict origin TLS and no shared API or media cache."},
+ {"id":"api","type":"backend","label":"FastAPI","sublabel":"One API process","detail":"Keep the existing Python container on the private network. Use one Uvicorn worker initially because request limits live in memory. Require session, ward and visibility checks. Return success only after the report and media links commit."},
+ {"id":"db","type":"database","label":"PostgreSQL","sublabel":"Private port 5432","detail":"Store users, issues, ownership, votes, moderation and retry IDs. The initial Alembic chain needs repair before a fresh production install. A local timer should trigger escalation and expired quorum checks."},
+ {"id":"files","type":"database","label":"Photo volume","sublabel":"Private files","detail":"Use a separate persistent block volume for both database and media directories. Bound dimensions and file size. Remove precise GPS for protected media and authorize reads by report. Never expose this directory as a static public path."},
+ {"id":"mail","type":"external","label":"Brevo","sublabel":"Email codes","detail":"New integration required. Send only to an approved pilot list. Reserve 60 of 300 daily sends for retries and support. Stop requests before the provider queues expired codes. Disable SMS."},
+ {"id":"vault","type":"cloud","label":"OCI Object Storage","sublabel":"Encrypted backups","detail":"Keep seven compressed PostgreSQL dumps and one incremental media set with a deletion grace period. Hold the decryption key separately. Test a restore to a clean host before accepting resident data."}
+ ],
+ "boundaries":[{"kind":"region","label":"Oracle Cloud A1 VM  /  2 OCPUs  /  12 GB RAM","wraps":["edge","api","db","files"]}],
+ "connections":[
+ {"id":"publish","from":"phone","to":"edge","label":"HTTPS 443","variant":"emphasis","detail":"If offline, retain the draft on the phone. Reuse the request ID on reconnect."},
+ {"id":"proxy","from":"edge","to":"api","label":"Proxy 8000","variant":"emphasis","detail":"Block direct public access to port 8000. Forward only trusted proxy headers."},
+ {"id":"write","from":"api","to":"db","label":"Commit report","variant":"emphasis","detail":"Bind the retry key to the account and store it in the same transaction as the report."},
+ {"id":"save","from":"api","to":"files","label":"Save photo","detail":"Only after ownership and privacy checks. A failed upload keeps the draft pending."},
+ {"id":"otp","from":"api","to":"mail","label":"Send OTP","variant":"security","detail":"Use the transactional HTTPS API. Stop at the daily send budget."},
+ {"id":"dump","from":"db","to":"vault","label":"Nightly dump","detail":"A host timer exports a consistent database snapshot, encrypts it and sends it off the VM."},
+ {"id":"copy","from":"files","to":"vault","label":"Copy changes","detail":"Back up changed objects and verify the manifest against each database snapshot."}
+ ],
+ "cards":[
+ {"dot":"cyan","title":"Pilot capacity","items":["500 to 1,000 registered residents. Test 30 active clients at 10 requests per second before expanding."]},
+ {"dot":"rose","title":"If the VM stops","items":["Keep reports in the outbox. Restore the database and photos together before reopening writes."]}
+ ]
+}
