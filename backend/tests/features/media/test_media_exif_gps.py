@@ -5,6 +5,8 @@ Covers:
     within 1e-6 of the input,
   - ``POST /api/v1/media/upload`` with ``captured_lat``/``captured_lng`` stores
     a file whose served bytes contain GPSInfo,
+  - fuzzed uploads write rounded GPS metadata on every request and keep it
+    out of thumbnails,
   - uploads without coordinates carry no GPSInfo,
   - ``captured_at`` is echoed back in the upload response.
 """
@@ -16,16 +18,35 @@ from io import BytesIO
 import httpx
 import pytest
 from PIL import Image
-from PIL.ExifTags import IFD
+from PIL.ExifTags import GPS, IFD, Base
+from PIL.TiffImagePlugin import IFDRational
 
 pytestmark = pytest.mark.asyncio
 
 
-def _make_jpeg_bytes() -> bytes:
+def _make_jpeg_bytes(exif: Image.Exif | None = None) -> bytes:
     """Return a tiny, valid JPEG so PIL can round-trip EXIF data."""
     buffer = BytesIO()
-    Image.new("RGB", (64, 64), color=(120, 80, 40)).save(buffer, format="JPEG")
+    Image.new("RGB", (64, 64), color=(120, 80, 40)).save(
+        buffer, format="JPEG", exif=exif if exif is not None else b""
+    )
     return buffer.getvalue()
+
+
+@pytest.fixture
+def jpeg_with_gps() -> bytes:
+    exif = Image.Exif()
+    exif[IFD.GPSInfo] = {
+        GPS.GPSLatitudeRef: "S",
+        GPS.GPSLatitude: (IFDRational(33), IFDRational(51), IFDRational(37, 2)),
+        GPS.GPSLongitudeRef: "E",
+        GPS.GPSLongitude: (IFDRational(151), IFDRational(12), IFDRational(39, 2)),
+        GPS.GPSAltitude: IFDRational(42),
+    }
+    jpeg = _make_jpeg_bytes(exif)
+    with Image.open(BytesIO(jpeg)) as image:
+        assert GPS.GPSAltitude in image.getexif().get_ifd(IFD.GPSInfo)
+    return jpeg
 
 
 def _as_float(value):
@@ -85,29 +106,68 @@ async def test_upload_with_coords_embeds_gps_exif(
         json={
             "base64_payload": b64,
             "is_in_app_camera": True,
-            "captured_lat": 19.11,
-            "captured_lng": 72.87,
+            "captured_lat": 19.113617,
+            "captured_lng": 72.869756,
         },
         headers=auth_headers,
     )
     assert res.status_code == 201, res.text
     data = res.json()
+    assert (data["latitude"], data["longitude"]) == (19.113617, 72.869756)
 
     file_res = await client.get(data["url"])
     assert file_res.status_code == 200
 
     exif = Image.open(BytesIO(file_res.content)).getexif()
     assert 34853 in exif
-    lat, lng = _gps_to_decimal(exif.get_ifd(IFD.GPSInfo))
-    assert abs(lat - 19.11) < 1e-6
-    assert abs(lng - 72.87) < 1e-6
+    assert _gps_to_decimal(exif.get_ifd(IFD.GPSInfo)) == pytest.approx(
+        (19.113617, 72.869756), abs=1e-6
+    )
+
+
+async def test_fuzzed_upload_replaces_gps_exif_on_each_request(
+    client: httpx.AsyncClient, auth_headers: dict[str, str], jpeg_with_gps: bytes
+) -> None:
+    payload = {
+        "base64_payload": base64.b64encode(jpeg_with_gps).decode("utf-8"),
+        "is_in_app_camera": True,
+        "captured_lat": 19.113617,
+        "captured_lng": -72.869756,
+        "captured_at": "2026-08-19T10:30:40+00:00",
+        "is_fuzzed": True,
+    }
+
+    for _ in range(2):
+        response = await client.post("/api/v1/media/upload", json=payload, headers=auth_headers)
+        assert response.status_code == 201, response.text
+        data = response.json()
+        assert data["is_fuzzed"] is True
+        assert (data["latitude"], data["longitude"]) == (19.11, -72.87)
+        assert data["is_verified"] is True
+        assert data["watermark_label"] == "LocalLens Verified"
+        assert datetime.fromisoformat(data["captured_at"]) == datetime(2026, 8, 19, 10, 30, 40)
+
+        full_size = await client.get(data["url"])
+        assert full_size.status_code == 200
+        with Image.open(BytesIO(full_size.content)) as image:
+            exif = image.getexif()
+            gps = exif.get_ifd(IFD.GPSInfo)
+            assert _gps_to_decimal(gps) == pytest.approx((19.11, -72.87), abs=1e-6)
+            assert GPS.GPSAltitude not in gps
+            assert gps[GPS.GPSTimeStamp] == (10, 30, 40)
+            assert exif[Base.DateTime] == "2026:08:19 10:30:40"
+
+        thumbnail = await client.get(data["thumbnail_url"])
+        assert thumbnail.status_code == 200
+        with Image.open(BytesIO(thumbnail.content)) as image:
+            assert IFD.GPSInfo not in image.getexif()
 
 
 async def test_upload_without_coords_has_no_gps_exif(
-    client: httpx.AsyncClient, auth_headers: dict[str, str]
+    client: httpx.AsyncClient, auth_headers: dict[str, str], jpeg_with_gps: bytes
 ) -> None:
     """Uploading without coordinates produces a file with no GPSInfo."""
-    b64 = base64.b64encode(_make_jpeg_bytes()).decode("utf-8")
+    b64 = base64.b64encode(jpeg_with_gps).decode("utf-8")
     res = await client.post(
         "/api/v1/media/upload",
         json={"base64_payload": b64, "is_in_app_camera": True},

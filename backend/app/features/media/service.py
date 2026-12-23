@@ -234,9 +234,7 @@ async def create_media_record(
     filename = f"{media_id}.jpg"
     thumb_filename = f"thumb_{media_id}.jpg"
 
-    file_bytes = await asyncio.to_thread(
-        embed_exif_gps, image_bytes, captured_lat, captured_lng, captured_at
-    )
+    file_bytes = await asyncio.to_thread(embed_exif_gps, image_bytes, lat, lng, captured_at)
     # Generate thumbnail bytes once to avoid re-reading file
     thumb_bytes = await asyncio.to_thread(_thumbnail_bytes, image_bytes)
 
