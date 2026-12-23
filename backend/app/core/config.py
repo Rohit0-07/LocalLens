@@ -105,11 +105,7 @@ class Settings(BaseSettings):
         data = dict(values)
         # Plain DATABASE_URL (no prefix) is the de-facto standard on PaaS.
         # Honor it when LOCALLENS_DATABASE_URL / database_url isn't explicitly set.
-        raw_db = data.get("database_url")
-        # Any sqlite URL or missing value is considered "default" for cloud fallback
-        is_default = not raw_db or (isinstance(raw_db, str) and raw_db.startswith("sqlite"))
-        # Also handle absolute-path default that may not match relative string
-        if is_default:
+        if "database_url" not in data:
             fallback = os.getenv("DATABASE_URL")
             if fallback:
                 data["database_url"] = fallback
