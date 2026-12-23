@@ -45,13 +45,14 @@ from app.features.issues.schemas import (
     QuorumVoterOut,
     WinOut,
 )
+from app.features.issues.visibility import public_issue_filter, visible_issue_filter
 from app.features.representatives.models import OfficialResponse, RepresentativeProfile
 from app.features.wards.models import Ward
 
 flag_rate_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=600)
 
 #: Over-fetch multiplier for radius-filtered listings: fetch a bounded
-#: superset, apply the exact haversine/shield checks in Python, then slice
+#: superset, apply the exact haversine check in Python, then slice
 #: the page once (see search/service.py for the same pattern).
 _GEO_OVERFETCH_FACTOR = 6
 
@@ -102,7 +103,13 @@ def _masked_identity(issue: Issue) -> str | None:
     return None
 
 
-async def _reloaded_issue(session: AsyncSession, issue_id: int) -> Issue:
+async def _reloaded_issue(
+    session: AsyncSession,
+    issue_id: int,
+    viewer: User | None = None,
+    *,
+    include_hidden: bool = False,
+) -> Issue:
     """Re-select an issue with the relationships ``to_issue_out`` needs eagerly loaded.
 
     Mutation endpoints must not return issues whose ``reporter`` relationship was
@@ -110,7 +117,7 @@ async def _reloaded_issue(session: AsyncSession, issue_id: int) -> Issue:
     ``_loaded_reporter``) and would otherwise fall back to generic labels such as
     "Verified citizen".
     """
-    result = await session.execute(
+    stmt = (
         select(Issue)
         .options(
             selectinload(Issue.reporter),
@@ -121,7 +128,12 @@ async def _reloaded_issue(session: AsyncSession, issue_id: int) -> Issue:
         # columns (UPDATE ... SET x = x + 1) are reflected in-memory.
         .execution_options(populate_existing=True)
     )
-    return result.scalar_one()
+    if not include_hidden:
+        stmt = stmt.where(visible_issue_filter(viewer))
+    issue = (await session.execute(stmt)).scalar_one_or_none()
+    if issue is None:
+        raise AppError("Issue not found", status_code=404, code="not_found")
+    return issue
 
 
 def reporter_label_for(issue: Issue) -> str:
@@ -290,7 +302,11 @@ async def _link_media_to_issue(
 
 
 async def create_issue(
-    session: AsyncSession, payload: IssueCreate, reporter_id: int | None = None
+    session: AsyncSession,
+    payload: IssueCreate,
+    reporter_id: int | None = None,
+    *,
+    viewer: User | None = None,
 ) -> Issue:
     effective_reporter_id = reporter_id
     is_fuzzed = payload.is_fuzzed or payload.fuzz_location
@@ -368,17 +384,8 @@ async def create_issue(
     )
     session.add(issue)
     await session.commit()
-    reloaded = await session.scalar(
-        select(Issue)
-        .options(
-            selectinload(Issue.reporter),
-            selectinload(Issue.assigned_representative).selectinload(RepresentativeProfile.user),
-        )
-        .where(Issue.id == issue.id)
-    )
-    assert reloaded is not None
-    await _link_media_to_issue(session, reloaded, media_urls_list)
-    return reloaded
+    await _link_media_to_issue(session, issue, media_urls_list)
+    return await _reloaded_issue(session, issue.id, viewer)
 
 
 async def list_issues_near(
@@ -394,7 +401,7 @@ async def list_issues_near(
     created_before_id: int | None = None,
 ) -> list[Issue]:
     statement = await bbox_statement(latitude, longitude, radius_km)
-    statement = statement.where(Issue.is_hidden.is_(False))
+    statement = statement.where(public_issue_filter())
     if status_filter:
         statement = statement.where(Issue.status == status_filter)
     if created_before is not None:
@@ -417,18 +424,16 @@ async def list_issues_near(
     result = await session.execute(statement)
     issues = list(result.scalars().all())
 
-    # Filter out shielded issues unless resolved, then apply the exact radius.
-    filtered_issues: list[Issue] = []
-    for issue in issues:
-        if issue.is_shielded and issue.status != "resolved":
-            continue
-        if haversine_km(latitude, longitude, issue.latitude, issue.longitude) <= radius_km:
-            filtered_issues.append(issue)
+    filtered_issues = [
+        issue
+        for issue in issues
+        if haversine_km(latitude, longitude, issue.latitude, issue.longitude) <= radius_km
+    ]
 
     return filtered_issues[offset : offset + limit]
 
 
-async def get_issue(session: AsyncSession, issue_id: int) -> Issue | None:
+async def get_issue(session: AsyncSession, issue_id: int, viewer: User | None = None) -> Issue | None:
     result = await session.execute(
         select(Issue)
         .options(
@@ -436,7 +441,7 @@ async def get_issue(session: AsyncSession, issue_id: int) -> Issue | None:
             selectinload(Issue.assigned_representative).selectinload(RepresentativeProfile.user),
             selectinload(Issue.official_responses),
         )
-        .where(Issue.id == issue_id)
+        .where(Issue.id == issue_id, visible_issue_filter(viewer))
     )
     issue = result.scalar_one_or_none()
     return issue
@@ -474,7 +479,9 @@ async def detect_near_duplicates(
     limit: int = 10,
 ) -> list[NearDuplicateOut]:
     statement = await bbox_statement(latitude, longitude, max(radius_km, 0.05))
-    statement = statement.order_by(Issue.created_at.desc()).limit(limit * 4)
+    statement = (
+        statement.where(public_issue_filter()).order_by(Issue.created_at.desc()).limit(limit * 4)
+    )
     result = await session.execute(statement)
     candidates = list(result.scalars().all())
 
@@ -504,18 +511,25 @@ async def detect_near_duplicates(
     return duplicates
 
 
-async def acknowledge_issue(session: AsyncSession, issue_id: int) -> Issue:
+async def acknowledge_issue(
+    session: AsyncSession, issue_id: int, *, viewer: User | None = None
+) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
         raise AppError("Issue not found", status_code=404, code="not_found")
     issue.acknowledged_at = _utc_now()
     issue.status = "under_review"
     await session.commit()
-    return await _reloaded_issue(session, issue_id)
+    return await _reloaded_issue(session, issue_id, viewer)
 
 
 async def submit_resolution(
-    session: AsyncSession, issue_id: int, proof_url: str, notes: str | None = None
+    session: AsyncSession,
+    issue_id: int,
+    proof_url: str,
+    notes: str | None = None,
+    *,
+    viewer: User | None = None,
 ) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
@@ -525,7 +539,7 @@ async def submit_resolution(
     issue.status = "pending_quorum"
     issue.quorum_expires_at = _utc_now() + timedelta(days=7)
     await session.commit()
-    return await _reloaded_issue(session, issue_id)
+    return await _reloaded_issue(session, issue_id, viewer)
 
 
 async def vote_quorum(
@@ -536,6 +550,8 @@ async def vote_quorum(
     latitude: float,
     longitude: float,
     reason: str | None = None,
+    *,
+    viewer: User | None = None,
 ) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
@@ -595,13 +611,15 @@ async def vote_quorum(
     except IntegrityError:
         await session.rollback()
         raise AppError("Already voted on this quorum", status_code=400, code="already_voted") from None
-    return await _reloaded_issue(session, issue_id)
+    return await _reloaded_issue(session, issue_id, viewer)
 
 
 cast_quorum_vote = vote_quorum
 
 
-async def check_quorum_expiration(session: AsyncSession, issue_id: int) -> Issue:
+async def check_quorum_expiration(
+    session: AsyncSession, issue_id: int, *, viewer: User | None = None
+) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
         raise AppError("Issue not found", status_code=404, code="not_found")
@@ -610,13 +628,13 @@ async def check_quorum_expiration(session: AsyncSession, issue_id: int) -> Issue
         if _utc_now() > issue.quorum_expires_at and issue.confirmations_count < 3:
             issue.status = "disputed"
             await session.commit()
-            issue = await _reloaded_issue(session, issue_id)
+            issue = await _reloaded_issue(session, issue_id, viewer)
         elif issue.confirmations_count >= 3 and issue.status != "resolved":
             issue.status = "resolved"
             issue.resolved_at = _utc_now()
             await create_win_for_issue(session, issue)
             await session.commit()
-            issue = await _reloaded_issue(session, issue_id)
+            issue = await _reloaded_issue(session, issue_id, viewer)
     return issue
 
 
@@ -707,7 +725,7 @@ async def list_wins_near(
     created_before: datetime | None = None,
     created_before_id: int | None = None,
 ) -> list[Win]:
-    stmt = select(Win)
+    stmt = select(Win).join(Issue, Issue.id == Win.issue_id).where(public_issue_filter())
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
             stmt = stmt.where(
@@ -732,7 +750,12 @@ async def list_wins_near(
 
 
 async def get_win_by_id(session: AsyncSession, win_id: int) -> Win | None:
-    return await session.get(Win, win_id)
+    stmt = (
+        select(Win)
+        .join(Issue, Issue.id == Win.issue_id)
+        .where(Win.id == win_id, public_issue_filter())
+    )
+    return (await session.execute(stmt)).scalar_one_or_none()
 
 
 def _to_naive_utc(dt: datetime) -> datetime:
@@ -815,6 +838,8 @@ async def upvote_issue(
     user_id: int,
     latitude: float,
     longitude: float,
+    *,
+    viewer: User | None = None,
 ) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
@@ -856,7 +881,7 @@ async def upvote_issue(
     except IntegrityError:
         await session.rollback()
         raise AppError("Already upvoted this issue", status_code=400, code="already_upvoted") from None
-    return await _reloaded_issue(session, issue_id)
+    return await _reloaded_issue(session, issue_id, viewer)
 
 
 async def get_user_upvoted_issue_ids(
@@ -874,6 +899,8 @@ async def remove_upvote_issue(
     session: AsyncSession,
     issue_id: int,
     user_id: int,
+    *,
+    viewer: User | None = None,
 ) -> Issue:
     issue = await session.get(Issue, issue_id)
     if issue is None:
@@ -889,7 +916,7 @@ async def remove_upvote_issue(
     await session.delete(upvote)
     issue.upvotes_count = max(0, issue.upvotes_count - 1)
     await session.commit()
-    return await _reloaded_issue(session, issue_id)
+    return await _reloaded_issue(session, issue_id, viewer)
 
 
 async def post_comment(
@@ -1319,12 +1346,13 @@ async def admin_reassign_issue(
     )
     session.add(audit)
     await session.commit()
-    return await _reloaded_issue(session, issue_id)
+    return await _reloaded_issue(session, issue_id, include_hidden=True)
 
 
 async def get_issue_timeline(
     session: AsyncSession,
     issue_id: int,
+    viewer: User | None = None,
 ) -> IssueTimelineResponse:
     stmt = (
         select(Issue)
@@ -1335,7 +1363,7 @@ async def get_issue_timeline(
                 OfficialResponse.representative
             ).selectinload(RepresentativeProfile.user),
         )
-        .where(Issue.id == issue_id)
+        .where(Issue.id == issue_id, visible_issue_filter(viewer))
     )
     issue = (await session.execute(stmt)).scalar_one_or_none()
     if issue is None:

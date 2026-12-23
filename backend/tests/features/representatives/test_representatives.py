@@ -426,7 +426,11 @@ async def test_sec_rep_04_pii_shielding_and_sqli_protection(app, client: httpx.A
     )
     assert sqli_res.status_code == 201
 
-    get_resp = await client.get(f"/api/v1/issues/{anon_issue_id}/official-responses")
+    signed_out = await client.get(f"/api/v1/issues/{anon_issue_id}/official-responses")
+    assert signed_out.status_code == 404
+    get_resp = await client.get(
+        f"/api/v1/issues/{anon_issue_id}/official-responses", headers=rep_headers
+    )
     assert get_resp.status_code == 200
     resp_list = get_resp.json()
     assert len(resp_list) == 1

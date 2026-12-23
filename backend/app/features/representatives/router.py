@@ -2,9 +2,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
 
-from app.api.deps import CurrentUser, SessionDep, SettingsDep
+from app.api.deps import CurrentUser, OptionalUser, SessionDep, SettingsDep
 from app.core.exceptions import AppError
 from app.core.ratelimit import SlidingWindowRateLimiter
+from app.features.issues.visibility import require_visible_issue
 from app.features.representatives import service
 from app.features.representatives.models import RepresentativeProfile
 from app.features.representatives.schemas import (
@@ -61,9 +62,10 @@ RateLimitDep = Annotated[None, Depends(_rate_limit_rep)]
 async def get_my_rep_profile(
     session: SessionDep,
     rep: RepProfileDep,
+    user: CurrentUser,
     _rl: RateLimitDep = None,
 ) -> RepresentativeProfileOut:
-    return await service.get_representative_profile_out(session, rep)
+    return await service.get_representative_profile_out(session, rep, viewer=user)
 
 
 @router.get("/representatives/ward-issues", response_model=WardIssuesResponse)
@@ -71,6 +73,7 @@ async def get_ward_issues(
     session: SessionDep,
     settings: SettingsDep,
     rep: RepProfileDep,
+    user: CurrentUser,
     _rl: RateLimitDep = None,
     filter: Annotated[str, Query(pattern="^(all|escalated|needs_response)$")] = "all",
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -79,6 +82,7 @@ async def get_ward_issues(
     return await service.list_ward_issues(
         session,
         rep,
+        viewer=user,
         secret=settings.anon_hmac_secret,
         filter=filter,
         limit=limit,
@@ -108,9 +112,11 @@ async def post_official_response(
     issue_id: int,
     payload: OfficialResponseCreate,
     session: SessionDep,
-    rep: RepProfileDep,
+    user: CurrentUser,
     _rl: RateLimitDep = None,
 ) -> OfficialResponseOut:
+    await require_visible_issue(session, issue_id, user, for_update=True)
+    rep = await get_current_rep_profile(user, session)
     return await service.create_official_response(session, rep, issue_id, payload)
 
 
@@ -118,5 +124,6 @@ async def post_official_response(
 async def get_official_responses_endpoint(
     issue_id: int,
     session: SessionDep,
+    user: OptionalUser = None,
 ) -> list[OfficialResponseOut]:
-    return await service.get_official_responses(session, issue_id)
+    return await service.get_official_responses(session, issue_id, viewer=user)

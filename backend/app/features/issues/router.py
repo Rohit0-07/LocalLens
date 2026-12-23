@@ -27,6 +27,7 @@ from app.features.issues.schemas import (
     WrongAssignmentReportCreate,
     WrongAssignmentReportOut,
 )
+from app.features.issues.visibility import can_moderate, load_visible_issue, require_visible_issue
 
 router = APIRouter()
 wins_router = APIRouter(prefix="/wins", tags=["wins"])
@@ -146,7 +147,7 @@ async def create_issue(
         raise AppError(
             "Sign in required to create issues", status_code=403, code="guest_restricted"
         )
-    issue = await service.create_issue(session, payload, reporter_id=user.id)
+    issue = await service.create_issue(session, payload, reporter_id=user.id, viewer=user)
     return service.to_issue_out(issue, settings.anon_hmac_secret, user_id=user.id)
 
 
@@ -157,7 +158,7 @@ async def get_single_issue(
     settings: SettingsDep,
     user: OptionalUser = None,
 ) -> IssueOut:
-    issue = await service.get_issue(session, issue_id)
+    issue = await service.get_issue(session, issue_id, viewer=user)
     if issue is None:
         raise HTTPException(status_code=404, detail="Issue not found")
     user_upvoted_ids = set()
@@ -181,13 +182,10 @@ async def delete_issue_endpoint(
         raise AppError(
             "Sign in required to delete issues", status_code=403, code="guest_restricted"
         )
-    issue = await session.get(Issue, issue_id)
-    if issue is None or getattr(issue, "is_hidden", False):
+    issue = await load_visible_issue(session, issue_id, user, for_update=True)
+    if issue is None:
         raise HTTPException(status_code=404, detail="Issue not found")
-    is_moderator = getattr(user, "is_admin", False) or getattr(
-        user, "role", ""
-    ) in ("admin", "moderator")
-    if issue.reporter_id != user.id and not is_moderator:
+    if issue.reporter_id != user.id and not can_moderate(user):
         raise AppError(
             "Not authorized to delete this issue", status_code=403, code="forbidden"
         )
@@ -204,7 +202,7 @@ def _ward_matches(a: str | None, b: str | None) -> bool:
     return a_norm == b_norm or a_norm in b_norm or b_norm in a_norm
 
 
-async def _is_authorized_for_issue(session: SessionDep, user: CurrentUser, issue: Issue) -> bool:
+def _is_authorized_for_issue(user: CurrentUser, issue: Issue) -> bool:
     """Whether a user may act on an issue (acknowledge / resolve).
 
     Allowed for the issue reporter, admins, moderators, and representatives
@@ -214,7 +212,7 @@ async def _is_authorized_for_issue(session: SessionDep, user: CurrentUser, issue
         return False
     if issue.reporter_id is not None and user.id == issue.reporter_id:
         return True
-    if getattr(user, "is_admin", False) or getattr(user, "role", "") in ("admin", "moderator"):
+    if can_moderate(user):
         return True
     # get_current_user eager-loads representative_profile (see api/deps.py).
     profile = getattr(user, "representative_profile", None)
@@ -227,16 +225,18 @@ async def _is_authorized_for_issue(session: SessionDep, user: CurrentUser, issue
 async def acknowledge_issue(
     issue_id: int, session: SessionDep, user: CurrentUser, settings: SettingsDep
 ) -> IssueOut:
-    issue = await session.get(Issue, issue_id)
-    if issue is None or getattr(issue, "is_hidden", False):
+    issue = await load_visible_issue(
+        session, issue_id, user, for_update=True, reopening_shielded=True
+    )
+    if issue is None:
         raise HTTPException(status_code=404, detail="Issue not found")
-    if not await _is_authorized_for_issue(session, user, issue):
+    if not _is_authorized_for_issue(user, issue):
         raise AppError(
             "Not authorized to acknowledge this issue",
             status_code=403,
             code="forbidden",
         )
-    issue = await service.acknowledge_issue(session, issue_id)
+    issue = await service.acknowledge_issue(session, issue_id, viewer=user)
     return service.to_issue_out(issue, settings.anon_hmac_secret)
 
 
@@ -248,17 +248,19 @@ async def submit_resolution(
     user: CurrentUser,
     settings: SettingsDep,
 ) -> IssueOut:
-    issue = await session.get(Issue, issue_id)
-    if issue is None or getattr(issue, "is_hidden", False):
+    issue = await load_visible_issue(
+        session, issue_id, user, for_update=True, reopening_shielded=True
+    )
+    if issue is None:
         raise HTTPException(status_code=404, detail="Issue not found")
-    if not await _is_authorized_for_issue(session, user, issue):
+    if not _is_authorized_for_issue(user, issue):
         raise AppError(
             "Not authorized to resolve this issue",
             status_code=403,
             code="forbidden",
         )
     issue = await service.submit_resolution(
-        session, issue_id, proof_url=payload.resolution_proof, notes=payload.notes
+        session, issue_id, proof_url=payload.resolution_proof, notes=payload.notes, viewer=user
     )
     return service.to_issue_out(issue, settings.anon_hmac_secret)
 
@@ -275,6 +277,7 @@ async def vote_quorum(
         raise AppError(
             "Sign in required to vote on quorum", status_code=403, code="guest_restricted"
         )
+    await require_visible_issue(session, issue_id, user, for_update=True)
     issue = await service.vote_quorum(
         session,
         issue_id=issue_id,
@@ -283,6 +286,7 @@ async def vote_quorum(
         latitude=payload.latitude,
         longitude=payload.longitude,
         reason=payload.reason,
+        viewer=user,
     )
     return service.to_issue_out(issue, settings.anon_hmac_secret)
 
@@ -291,16 +295,14 @@ async def vote_quorum(
 async def check_quorum_status(
     issue_id: int, session: SessionDep, settings: SettingsDep, user: CurrentUser
 ) -> IssueOut:
-    if not (
-        getattr(user, "is_admin", False)
-        or getattr(user, "role", "") in ("admin", "moderator")
-    ):
+    await require_visible_issue(session, issue_id, user, for_update=True)
+    if not can_moderate(user):
         raise AppError(
             status_code=403,
             error_code="admin_required",
             detail="Administrative privileges required.",
         )
-    issue = await service.check_quorum_expiration(session, issue_id)
+    issue = await service.check_quorum_expiration(session, issue_id, viewer=user)
     return service.to_issue_out(issue, settings.anon_hmac_secret)
 
 
@@ -314,12 +316,14 @@ async def upvote_issue(
 ) -> IssueOut:
     if getattr(user, "is_guest", False):
         raise AppError("Sign in required to upvote", status_code=403, code="guest_restricted")
+    await require_visible_issue(session, issue_id, user, for_update=True)
     issue = await service.upvote_issue(
         session,
         issue_id=issue_id,
         user_id=user.id,
         latitude=payload.latitude,
         longitude=payload.longitude,
+        viewer=user,
     )
     return service.to_issue_out(
         issue,
@@ -338,10 +342,12 @@ async def remove_upvote_issue(
 ) -> IssueOut:
     if getattr(user, "is_guest", False):
         raise AppError("Sign in required to remove upvote", status_code=403, code="guest_restricted")
+    await require_visible_issue(session, issue_id, user, for_update=True)
     issue = await service.remove_upvote_issue(
         session,
         issue_id=issue_id,
         user_id=user.id,
+        viewer=user,
     )
     return service.to_issue_out(
         issue,
@@ -363,6 +369,7 @@ async def post_comment(
     user: CurrentUser,
     settings: SettingsDep,
 ) -> CommentResponse:
+    await require_visible_issue(session, issue_id, user, for_update=True)
     return await service.post_comment(
         session,
         issue_id=issue_id,
@@ -378,6 +385,7 @@ async def get_comments(
     session: SessionDep,
     user: OptionalUser = None,
 ) -> list[CommentResponse]:
+    await require_visible_issue(session, issue_id, user)
     user_id = user.id if (user and not getattr(user, "is_guest", False)) else None
     return await service.get_comments(session, issue_id=issue_id, user_id=user_id)
 
@@ -390,6 +398,7 @@ async def delete_comment(
     session: SessionDep,
     user: CurrentUser,
 ) -> dict[str, bool]:
+    await require_visible_issue(session, issue_id, user, for_update=True)
     await service.delete_comment(session, issue_id=issue_id, comment_id=comment_id, user=user)
     return {"success": True}
 
@@ -402,6 +411,7 @@ async def flag_issue_endpoint(
     current_user: CurrentUser,
     settings: SettingsDep,
 ) -> FlagOut:
+    await require_visible_issue(db, issue_id, current_user, for_update=True)
     return await service.create_flag(
         db=db,
         issue_id=issue_id,
@@ -422,6 +432,7 @@ async def report_wrong_assignment_endpoint(
     session: SessionDep,
     user: OptionalUser = None,
 ) -> WrongAssignmentReportOut:
+    await require_visible_issue(session, issue_id, user, for_update=True)
     user_id = user.id if (user and not getattr(user, "is_guest", False)) else None
     report = await service.report_wrong_assignment(
         session=session,
@@ -438,8 +449,9 @@ async def report_wrong_assignment_endpoint(
 async def get_issue_timeline_endpoint(
     issue_id: int,
     session: SessionDep,
+    user: OptionalUser = None,
 ) -> IssueTimelineResponse:
-    return await service.get_issue_timeline(session, issue_id)
+    return await service.get_issue_timeline(session, issue_id, viewer=user)
 
 
 @admin_router.post("/issues/{issue_id}/reassign", response_model=IssueOut)

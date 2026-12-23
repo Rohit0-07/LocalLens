@@ -1,6 +1,7 @@
 """F-08 Search — backend contract tests (code-blind, contract-driven)."""
 
 import httpx
+from app.features.auth.models import User
 from sqlalchemy import select, update
 
 DEFAULT_LAT = 19.1136
@@ -444,7 +445,7 @@ async def test_literal_wildcard_security_probes(client, create_user_headers):
     assert _titles(response) == ["back\\slash literal"]
 
 
-async def test_shielded_resolved_passes_through(client, create_user_headers):
+async def test_shielded_resolved_passes_through(client, create_user_headers, app):
     headers = await create_user_headers("+919000000023")
     issue = await _create_issue(client, headers, title="shielded resolved marker", is_shielded=True)
     response = await client.post(
@@ -455,9 +456,14 @@ async def test_shielded_resolved_passes_through(client, create_user_headers):
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "pending_quorum"
 
+    phones = ("+919000000024", "+919000000025", "+919000000026")
+    moderator_headers = [await create_user_headers(phone) for phone in phones]
+    async with app.state.database.session_factory() as session:
+        await session.execute(update(User).where(User.phone.in_(phones)).values(role="moderator"))
+        await session.commit()
+
     vote_payload = {"vote": "confirm", "latitude": DEFAULT_LAT, "longitude": DEFAULT_LNG}
-    for phone in ("+919000000024", "+919000000025", "+919000000026"):
-        voter_headers = await create_user_headers(phone)
+    for voter_headers in moderator_headers:
         response = await client.post(
             f"/api/v1/issues/{issue['id']}/quorum-vote",
             json=vote_payload,

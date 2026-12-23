@@ -11,15 +11,18 @@ from app.core.logging import get_logger
 from app.core.security import derive_anonymous_identity, generate_otp, hash_secret, verify_secret
 from app.features.auth.models import OtpCode, User
 from app.features.auth.schemas import PublicUserProfileOut
+from app.features.gamification.schemas import ActivityCountsOut
 from app.features.gamification.service import (
+    BADGE_MAP,
     calculate_impact_score,
     evaluate_and_unlock_badges,
     fetch_activity_counts,
     get_level_info,
     get_or_create_user_gamification,
 )
-from app.features.issues.models import Issue, QuorumVote, Upvote
+from app.features.issues.models import Comment, Issue, QuorumVote, Upvote
 from app.features.issues.service import to_issue_out
+from app.features.issues.visibility import public_issue_filter
 
 logger = get_logger("locallens.auth")
 
@@ -272,31 +275,55 @@ async def get_public_user_profile(
     if user is None or user.is_banned:
         raise AppError("User not found", status_code=404, code="not_found")
 
-    issues_res = await session.execute(
-        select(func.count(Issue.id)).where(Issue.reporter_id == user_id, Issue.is_hidden.is_(False))
-    )
-    resolutions_res = await session.execute(
+    visibility = public_issue_filter()
+    issues_count = await session.scalar(
+        select(func.count(Issue.id)).where(Issue.reporter_id == user_id, visibility)
+    ) or 0
+    resolutions_count = await session.scalar(
         select(func.count(Issue.id)).where(
-            Issue.reporter_id == user_id, Issue.status == "resolved", Issue.is_hidden.is_(False)
+            Issue.reporter_id == user_id, Issue.status == "resolved", visibility
         )
-    )
-    upvotes_res = await session.execute(
-        select(func.count(Upvote.id)).where(Upvote.user_id == user_id)
-    )
-    quorum_res = await session.execute(
-        select(func.count(QuorumVote.id)).where(QuorumVote.user_id == user_id)
-    )
-    issues_count = issues_res.scalar() or 0
-    resolutions_count = resolutions_res.scalar() or 0
-    upvotes_count = upvotes_res.scalar() or 0
-    quorum_votes_count = quorum_res.scalar() or 0
+    ) or 0
+    upvotes_count = await session.scalar(
+        select(func.count(Upvote.id))
+        .join(Issue, Issue.id == Upvote.issue_id)
+        .where(Upvote.user_id == user_id, visibility)
+    ) or 0
+    quorum_votes_count = await session.scalar(
+        select(func.count(QuorumVote.id))
+        .join(Issue, Issue.id == QuorumVote.issue_id)
+        .where(QuorumVote.user_id == user_id, visibility)
+    ) or 0
+    comments_count = await session.scalar(
+        select(func.count(Comment.id))
+        .join(Issue, Issue.id == Comment.issue_id)
+        .where(Comment.author_id == user_id, visibility)
+    ) or 0
 
-    counts = await fetch_activity_counts(session, user_id)
+    counts = ActivityCountsOut(
+        issues_created=issues_count,
+        upvotes_cast=upvotes_count,
+        quorum_votes_cast=quorum_votes_count,
+        comments_posted=comments_count,
+    )
     gamif = await get_or_create_user_gamification(session, user_id)
-    streak_days = gamif.streak_days if gamif else 0
+    streak_days = gamif.streak_days
     impact_score = calculate_impact_score(counts, streak_days)
     level, level_name, _ = get_level_info(impact_score)
-    badges = await evaluate_and_unlock_badges(session, user_id, counts, streak_days)
+    all_counts = await fetch_activity_counts(session, user_id)
+    badges = await evaluate_and_unlock_badges(session, user_id, all_counts, streak_days)
+    # An existing badge can have been earned through activity on a private report.
+    public_badge_progress = {
+        "reporting": issues_count,
+        "voting": upvotes_count,
+        "quorum": quorum_votes_count,
+        "discussion": comments_count,
+        "streak": streak_days,
+    }
+    visible_badges = [
+        badge for badge in badges
+        if public_badge_progress.get(badge.category, 0) >= BADGE_MAP[badge.badge_id].threshold
+    ]
 
     public_issues_stmt = (
         select(Issue)
@@ -304,7 +331,7 @@ async def get_public_user_profile(
         .where(
             Issue.reporter_id == user_id,
             Issue.is_anonymous.is_(False),
-            Issue.is_hidden.is_(False),
+            visibility,
         )
         .order_by(Issue.created_at.desc(), Issue.id.desc())
         .limit(_MAX_PUBLIC_PROFILE_ISSUES)
@@ -336,6 +363,6 @@ async def get_public_user_profile(
         level=level,
         level_name=level_name,
         impact_score=impact_score,
-        badges=badges,
+        badges=visible_badges,
         public_issues=public_issues_out,
     )

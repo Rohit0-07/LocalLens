@@ -13,6 +13,7 @@ from app.features.geo.schemas import (
 )
 from app.features.issues.geo import haversine_km
 from app.features.issues.models import Issue
+from app.features.issues.visibility import public_issue_filter
 from app.features.wards.models import Ward
 
 logger = get_logger(__name__)
@@ -52,8 +53,7 @@ async def get_map_pins(
         Issue.latitude <= max_lat,
         Issue.longitude >= min_lng,
         Issue.longitude <= max_lng,
-        Issue.is_hidden.is_(False),
-        ~((Issue.is_shielded.is_(True)) & (Issue.status != "resolved")),
+        public_issue_filter(),
     )
 
     if category and category.strip() and category.lower() != "all":

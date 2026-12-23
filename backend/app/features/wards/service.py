@@ -12,6 +12,7 @@ from app.features.auth.models import User
 from app.features.issues.geo import haversine_km
 from app.features.issues.models import Issue
 from app.features.issues.service import to_issue_out
+from app.features.issues.visibility import public_issue_filter
 from app.features.representatives.models import RepresentativeProfile
 from app.features.representatives.service import compute_rep_metrics
 from app.features.wards.models import LocalTalkPost, Notice, Ward
@@ -70,7 +71,7 @@ async def _get_ward_metrics(session: AsyncSession, ward: Ward) -> tuple[int, int
         | (Issue.ward == ward.code)
         | (Issue.ward.ilike(f"%{ward.name}%"))
         | (Issue.ward.ilike(f"%{ward.code}%"))
-    ) & (Issue.is_hidden.is_(False))
+    ) & public_issue_filter()
 
     total_issues = (
         await session.execute(select(func.count(Issue.id)).where(where_clause))
@@ -143,7 +144,7 @@ async def get_ward_detail(
         resolution_rate_pct,
     ) = await _get_ward_metrics(session, ward)
 
-    where_clause = (Issue.ward == ward.name) | (Issue.ward == ward.slug)
+    where_clause = ((Issue.ward == ward.name) | (Issue.ward == ward.slug)) & public_issue_filter()
 
     # Top categories
     top_cat_stmt = (
@@ -187,14 +188,13 @@ async def get_ward_detail(
         )
     assigned_rep = reps_list[0] if reps_list else None
 
-    # Recent issues (exclude shielded unresolved)
     recent_stmt = (
         select(Issue)
         .options(
             selectinload(Issue.reporter),
             selectinload(Issue.assigned_representative).selectinload(RepresentativeProfile.user),
         )
-        .where(where_clause & ~((Issue.is_shielded.is_(True)) & (Issue.status != "resolved")))
+        .where(where_clause)
         .order_by(Issue.created_at.desc())
         .limit(issues_limit)
     )

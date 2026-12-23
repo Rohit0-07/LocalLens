@@ -8,6 +8,7 @@ from app.core.exceptions import AppError
 from app.features.auth.models import User
 from app.features.issues.models import Issue
 from app.features.issues.service import to_issue_out
+from app.features.issues.visibility import require_visible_issue, visible_issue_filter
 from app.features.representatives.models import OfficialResponse, RepresentativeProfile
 from app.features.representatives.schemas import (
     OfficialResponseCreate,
@@ -28,20 +29,21 @@ async def get_representative_profile(
 
 
 async def compute_rep_metrics(
-    session: AsyncSession, profile: RepresentativeProfile
+    session: AsyncSession, profile: RepresentativeProfile, viewer: User | None = None
 ) -> RepresentativeMetricsOut:
     """Compute the representative's ward performance metrics.
 
-    All queries are scoped to ``Issue.ward == profile.ward``. Response-time
+    All queries are scoped to visible issues in the representative's ward. Response-time
     arithmetic is done in Python so the results are portable across SQLite and
     Postgres (no SQLite-only datetime functions).
     """
-    total_stmt = select(func.count(Issue.id)).where(Issue.ward == profile.ward)
+    ward_visibility = (Issue.ward == profile.ward) & visible_issue_filter(viewer)
+    total_stmt = select(func.count(Issue.id)).where(ward_visibility)
     total_res = await session.execute(total_stmt)
     total_ward_issues = total_res.scalar() or 0
 
     esc_stmt = select(func.count(Issue.id)).where(
-        Issue.ward == profile.ward,
+        ward_visibility,
         (Issue.status.in_(["escalated", "escalating", "forwarded"]))
         | (Issue.escalated_at.isnot(None)),
     )
@@ -52,7 +54,7 @@ async def compute_rep_metrics(
         select(func.count(func.distinct(Issue.id)))
         .select_from(Issue)
         .join(OfficialResponse, OfficialResponse.issue_id == Issue.id)
-        .where(Issue.ward == profile.ward)
+        .where(ward_visibility)
     )
     resp_res = await session.execute(resp_stmt)
     responded_ward_issues = resp_res.scalar() or 0
@@ -65,7 +67,7 @@ async def compute_rep_metrics(
         .select_from(Issue)
         .join(OfficialResponse, OfficialResponse.issue_id == Issue.id)
         .where(
-            Issue.ward == profile.ward,
+            ward_visibility,
             OfficialResponse.representative_id == profile.id,
             Issue.status == "resolved",
         )
@@ -78,7 +80,7 @@ async def compute_rep_metrics(
     latest_stmt = (
         select(Issue.id, OfficialResponse.status_update)
         .join(Issue, Issue.id == OfficialResponse.issue_id)
-        .where(Issue.ward == profile.ward, OfficialResponse.representative_id == profile.id)
+        .where(ward_visibility, OfficialResponse.representative_id == profile.id)
         .order_by(OfficialResponse.created_at.desc(), OfficialResponse.id.desc())
     )
     latest_res = await session.execute(latest_stmt)
@@ -110,7 +112,7 @@ async def compute_rep_metrics(
     avg_stmt = (
         select(Issue.created_at, first_resp.c[1])
         .join(Issue, Issue.id == first_resp.c[0])
-        .where(Issue.ward == profile.ward)
+        .where(ward_visibility)
     )
     avg_res = await session.execute(avg_stmt)
     deltas_hours: list[float] = []
@@ -137,9 +139,9 @@ async def compute_rep_metrics(
 
 
 async def get_representative_profile_out(
-    session: AsyncSession, profile: RepresentativeProfile
+    session: AsyncSession, profile: RepresentativeProfile, viewer: User
 ) -> RepresentativeProfileOut:
-    metrics = await compute_rep_metrics(session, profile)
+    metrics = await compute_rep_metrics(session, profile, viewer=viewer)
     user_stmt = select(User.username).where(User.id == profile.user_id)
     username = (await session.execute(user_stmt)).scalar_one_or_none()
     return RepresentativeProfileOut(
@@ -187,6 +189,7 @@ async def get_public_rep_by_user(
 async def list_ward_issues(
     session: AsyncSession,
     profile: RepresentativeProfile,
+    viewer: User,
     secret: str | None = None,
     filter: str = "all",
     limit: int = 20,
@@ -194,8 +197,9 @@ async def list_ward_issues(
 ) -> WardIssuesResponse:
     responded_subquery = select(OfficialResponse.issue_id).distinct()
 
-    stmt = select(Issue).where(Issue.ward == profile.ward)
-    count_stmt = select(func.count(Issue.id)).where(Issue.ward == profile.ward)
+    ward_visibility = (Issue.ward == profile.ward) & visible_issue_filter(viewer)
+    stmt = select(Issue).where(ward_visibility)
+    count_stmt = select(func.count(Issue.id)).where(ward_visibility)
 
     if filter == "escalated":
         esc_filter = (Issue.status.in_(["escalated", "escalating", "forwarded"])) | (
@@ -281,10 +285,10 @@ async def create_official_response(
     )
 
 
-async def get_official_responses(session: AsyncSession, issue_id: int) -> list[OfficialResponseOut]:
-    issue = await session.get(Issue, issue_id)
-    if issue is None:
-        raise AppError("Issue not found", status_code=404, code="not_found")
+async def get_official_responses(
+    session: AsyncSession, issue_id: int, viewer: User | None = None
+) -> list[OfficialResponseOut]:
+    await require_visible_issue(session, issue_id, viewer)
 
     stmt = (
         select(OfficialResponse, RepresentativeProfile)

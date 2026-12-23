@@ -1,7 +1,9 @@
 import pytest
+from app.features.auth.models import User
 from app.features.wards.models import Notice
 from app.features.wards.service import talk_rate_limiter
 from httpx import AsyncClient
+from sqlalchemy import update
 
 
 @pytest.fixture(autouse=True)
@@ -277,6 +279,7 @@ async def test_feed_shielded_non_resolved_exclusion(
     client: AsyncClient,
     auth_headers: dict[str, str],
     create_user_headers,
+    app,
 ) -> None:
     """Verify shielded non-resolved issues are omitted from /api/v1/feed."""
     # 1. Create a public issue
@@ -320,31 +323,26 @@ async def test_feed_shielded_non_resolved_exclusion(
     assert "Public Visible Issue" in feed_titles1
     assert "Shielded Private Issue" not in feed_titles1
 
-    # 4. Resolve the shielded issue
-    user2_headers = await create_user_headers("+919876543231")
-    user3_headers = await create_user_headers("+919876543232")
-    user4_headers = await create_user_headers("+919876543233")
+    # 4. Confirm the shielded resolution through authorized moderators.
+    phones = ("+919876543231", "+919876543232", "+919876543233")
+    moderator_headers = [await create_user_headers(phone) for phone in phones]
+    async with app.state.database.session_factory() as session:
+        await session.execute(update(User).where(User.phone.in_(phones)).values(role="moderator"))
+        await session.commit()
 
-    await client.post(
+    response = await client.post(
         f"/api/v1/issues/{shielded_id}/resolve",
         json={"resolution_proof": "http://example.com/proof.jpg", "notes": "Fixed"},
         headers=auth_headers,
     )
-    await client.post(
-        f"/api/v1/issues/{shielded_id}/quorum-vote",
-        json={"vote": "confirm", "latitude": 19.1136, "longitude": 72.8697},
-        headers=user2_headers,
-    )
-    await client.post(
-        f"/api/v1/issues/{shielded_id}/quorum-vote",
-        json={"vote": "confirm", "latitude": 19.1136, "longitude": 72.8697},
-        headers=user3_headers,
-    )
-    await client.post(
-        f"/api/v1/issues/{shielded_id}/quorum-vote",
-        json={"vote": "confirm", "latitude": 19.1136, "longitude": 72.8697},
-        headers=user4_headers,
-    )
+    assert response.status_code == 200, response.text
+    for headers in moderator_headers:
+        response = await client.post(
+            f"/api/v1/issues/{shielded_id}/quorum-vote",
+            json={"vote": "confirm", "latitude": 19.1136, "longitude": 72.8697},
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
 
     # 5. Query feed again -> Resolved shielded issue MUST now be included
     feed_res2 = await client.get(

@@ -1,7 +1,7 @@
 import re
 from datetime import UTC, datetime
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -9,6 +9,7 @@ from app.core.exceptions import AppError
 from app.features.auth.models import User
 from app.features.issues.geo import bbox_statement, haversine_km
 from app.features.issues.models import Issue
+from app.features.issues.visibility import public_issue_filter
 from app.features.representatives.models import RepresentativeProfile
 from app.features.wards.models import Ward
 
@@ -53,7 +54,8 @@ async def _ward_labels(
     - contained_labels: canonical ward-table name/code/slug values that may
       appear as substrings inside stored labels."""
     normalized_ward = _alnum(ward)
-    labels = (await session.execute(select(Issue.ward).distinct())).scalars()
+    labels_stmt = select(Issue.ward).where(public_issue_filter()).distinct()
+    labels = (await session.execute(labels_stmt)).scalars()
     matched = [
         label
         for label in labels
@@ -93,30 +95,19 @@ async def search_issues(
     query = (q or "").strip()
     geo = latitude is not None and longitude is not None
 
-    visibility = or_(Issue.is_shielded.is_(False), Issue.status == "resolved")
-
-    statement: Select[tuple[Issue]] = (
-        select(Issue)
-        .outerjoin(User, Issue.reporter_id == User.id)
+    statement = (
+        await bbox_statement(latitude, longitude, radius_km)
+        if latitude is not None and longitude is not None
+        else select(Issue)
+    )
+    statement = (
+        statement.outerjoin(User, Issue.reporter_id == User.id)
         .options(
             selectinload(Issue.reporter),
             selectinload(Issue.assigned_representative).selectinload(RepresentativeProfile.user),
         )
-        .where(Issue.is_hidden.is_(False), visibility)
+        .where(public_issue_filter())
     )
-
-    if latitude is not None and longitude is not None:
-        statement = await bbox_statement(latitude, longitude, radius_km)
-        statement = (
-            statement.outerjoin(User, Issue.reporter_id == User.id)
-            .options(
-                selectinload(Issue.reporter),
-                selectinload(Issue.assigned_representative).selectinload(
-                    RepresentativeProfile.user
-                ),
-            )
-            .where(Issue.is_hidden.is_(False), visibility)
-        )
 
     if query:
         pattern = f"%{_escape_like(query)}%"
