@@ -64,8 +64,9 @@ One ticket per task. The ticket is the contract.
    approves advancing, or requests revisions and a retest. Critical or larger
    decisions still require owner approval.
 8. **Report and advance.** List changed files, test results and deviations.
-   Mark the ticket Status: Done when landed, then start the next authorized
-   ticket. Work on one bug ticket at a time.
+   Mark the ticket Status: Done when landed. Move completed bug tickets to
+   [bugs solved](docs/tickets/bugs%20solved/) and update their relative links.
+   Then start the next authorized ticket. Work on one bug ticket at a time.
 
 **Reasoning budget.** Start from the default efforts above. At 30% remaining
 tokens or less, lower the effort by one level for new subagent runs. At 7%

@@ -4,7 +4,7 @@ Status: Done. Technical lead signed off after independent verification.
 
 ## Summary
 
-A new compose draft starts with an empty ID. The outbox uses that ID to store cached uploads and count retries. Two pending reports with the same ID can share the same photo or retry budget. See [bug 05](review-bugs-2026-12-22.md).
+A new compose draft starts with an empty ID. The outbox uses that ID to store cached uploads and count retries. Two pending reports with the same ID can share the same photo or retry budget. See [bug 05](../review-bugs-2026-12-22.md).
 
 ## Files to touch
 

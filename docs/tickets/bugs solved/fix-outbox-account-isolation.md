@@ -4,7 +4,7 @@ Status: Done. Technical lead approved the implementation after independent verif
 
 ## Summary
 
-Offline reports, retry counts, and cached uploads currently share device-wide storage. A new session can see or publish the previous account's work. Scope the outbox to the signed-in account and configured API origin. See [bug 04](review-bugs-2026-12-22.md).
+Offline reports, retry counts, and cached uploads currently share device-wide storage. A new session can see or publish the previous account's work. Scope the outbox to the signed-in account and configured API origin. See [bug 04](../review-bugs-2026-12-22.md).
 
 ## Files to touch
 

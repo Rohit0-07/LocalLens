@@ -2,6 +2,8 @@
 
 Status: Done (review only). All 14 findings remain open.
 
+This status describes the original review. See [bugs solved](bugs%20solved/) for the completed fix tickets.
+
 ## Summary
 
 Review of `main` at `ed95e76`. The first three findings can expose private reports, retain precise location data or put the wrong database at risk. Fix these before using real resident data. Each finding is open and needs a separate implementation ticket.

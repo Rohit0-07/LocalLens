@@ -4,7 +4,7 @@ Status: Done. Technical lead approved this fix for explicitly fuzzed uploads.
 
 ## Summary
 
-Uploads with location fuzzing store rounded coordinates in PostgreSQL or SQLite. The full-size JPEG currently receives the original captured coordinates. The database row and image should expose the same permitted precision. See [bug 02](review-bugs-2026-12-22.md).
+Uploads with location fuzzing store rounded coordinates in PostgreSQL or SQLite. The full-size JPEG currently receives the original captured coordinates. The database row and image should expose the same permitted precision. See [bug 02](../review-bugs-2026-12-22.md).
 
 ## Files to touch
 

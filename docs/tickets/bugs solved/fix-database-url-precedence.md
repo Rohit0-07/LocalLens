@@ -4,7 +4,7 @@ Status: Done. Technical lead approved the database URL precedence fix.
 
 ## Summary
 
-The current settings loader lets the bare `DATABASE_URL` override an explicit SQLite URL. That can redirect tests and seed operations to a different database. Restore the documented precedence and test it without opening a connection. See [bug 03](review-bugs-2026-12-22.md).
+The current settings loader lets the bare `DATABASE_URL` override an explicit SQLite URL. That can redirect tests and seed operations to a different database. Restore the documented precedence and test it without opening a connection. See [bug 03](../review-bugs-2026-12-22.md).
 
 ## Files to touch
 

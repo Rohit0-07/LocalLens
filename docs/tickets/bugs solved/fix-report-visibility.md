@@ -4,7 +4,7 @@ Status: Done. Owner approved the Shield Mode verification policy.
 
 ## Summary
 
-A report hidden by moderation or owner deletion can still appear on some API surfaces. Unresolved Shield Mode reports can also be returned outside the reporter and authority channels. Use the [product privacy rule](../../LocalLens_App_Info.md) and the first finding in the [bug review](review-bugs-2026-12-22.md) to set the scope.
+A report hidden by moderation or owner deletion can still appear on some API surfaces. Unresolved Shield Mode reports can also be returned outside the reporter and authority channels. Use the [product privacy rule](../../../LocalLens_App_Info.md) and the first finding in the [bug review](../review-bugs-2026-12-22.md) to set the scope.
 
 ## Files to touch
 
