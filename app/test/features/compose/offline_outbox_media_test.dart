@@ -804,6 +804,69 @@ void main() {
     expect(outbox.getPendingQueue(), isEmpty);
   });
 
+  for (final oldId in ['', 'legacy-duplicate']) {
+    test(
+      'delete targets the rendered legacy row after repairing ${oldId.isEmpty ? 'blank' : 'duplicate'} IDs',
+      () async {
+        final store = MemoryLocalStore();
+        final repository = TrackingFeedRepository();
+        final mediaService = FakeMediaService();
+        final outbox = buildContainer(
+          store,
+          repository,
+          mediaService,
+        ).read(offlineOutboxProvider);
+        final background = buildContainer(
+          store,
+          repository,
+          mediaService,
+        ).read(offlineOutboxProvider);
+        final legacy = ComposeDraft(
+          id: oldId,
+          title: 'Identical report',
+          media: const [CapturedMedia(bytesBase64: 'YQ==')],
+        );
+        await outbox.enqueue(const ComposeDraft(id: 'seed'));
+        await store.writeOutboxState('queue', [legacy.toJson(), legacy.toJson()]);
+        final displayed = outbox.getPendingQueue();
+        expect(displayed, [legacy, legacy]);
+
+        final started = Completer<void>();
+        final release = Completer<void>();
+        mediaService.onUpload = () async {
+          if (mediaService.uploadCalls.length == 1) return;
+          started.complete();
+          await release.future;
+        };
+        final flushing = background.flush();
+        await started.future;
+        final repaired = outbox.getPendingQueue().single;
+        expect(repaired.id, isNot(oldId));
+        expect(repaired.copyWith(id: oldId), legacy);
+
+        await outbox.removeDraft(displayed.first, index: 0);
+        expect(outbox.getPendingQueue(), [repaired]);
+        await outbox.enqueue(legacy);
+        final added = outbox.getPendingQueue().last;
+        expect(added.id, isNot(oldId));
+        expect(added.id, isNot(repaired.id));
+        await outbox.removeDraft(displayed[1], index: 1);
+        expect(outbox.getPendingQueue(), [added]);
+        release.complete();
+
+        expect(await flushing, 1);
+        expect(repository.createIssueCalls, hasLength(1));
+        expect(outbox.getPendingQueue(), [added]);
+
+        await outbox.enqueue(legacy);
+        final reused = outbox.getPendingQueue().last;
+        if (oldId.isNotEmpty) expect(reused, legacy);
+        await outbox.removeDraft(displayed[1], index: 1);
+        expect(outbox.getPendingQueue(), [added, reused]);
+      },
+    );
+  }
+
   test('a refreshed outbox waits for the prior flush for its account', () async {
     final store = MemoryLocalStore();
     final repository = TrackingFeedRepository();
