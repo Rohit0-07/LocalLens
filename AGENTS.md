@@ -67,13 +67,14 @@ One ticket per task. The ticket is the contract.
    Mark the ticket Status: Done when landed, then start the next authorized
    ticket. Work on one bug ticket at a time.
 
-**Reasoning budget.** Start from the default efforts above. At 20% remaining
+**Reasoning budget.** Start from the default efforts above. At 30% remaining
 tokens or less, lower the effort by one level for new subagent runs. At 7%
 or less, lower it by a second level. The technical lead and implementer go
 from high to medium to low. The tester goes from medium to low and stays
 there. Keep the same models, and let active runs finish at their original
 efforts. Use the visible remaining percentage or the owner's report. Use
-the defaults when no percentage is available.
+the defaults when no percentage is available. Tell the owner when a change
+in effort first applies to a new run. Name the roles and their new efforts.
 
 ## 5. Golden rules
 
