@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -70,6 +71,7 @@ class OfflineOutboxQueue {
   String get _attemptsKey => 'locallens_outbox_attempts_v2_$_scope';
   String get _uploadsKey => 'locallens_outbox_uploads_v2_$_scope';
   static const int _maxAttempts = 5;
+  static final _draftIdRandom = Random.secure();
 
   // Reading the current config can dispose this queue synchronously if an
   // API base URL change was waiting for Riverpod to recompute it.
@@ -124,6 +126,10 @@ class OfflineOutboxQueue {
 
     final attempts = _loadAttempts();
     final uploads = _loadUploads();
+    if (_repairDraftIds(queue, attempts, uploads)) {
+      await _saveRepairedCaches(attempts, uploads);
+      await _saveQueue(queue);
+    }
 
     int successCount = 0;
     final remaining = <ComposeDraft>[];
@@ -302,27 +308,93 @@ class OfflineOutboxQueue {
     ComposeDraft draft,
     List<MediaUploadResult?> uploaded,
   ) async {
+    var queue = _loadQueue();
+    final uploads = _loadUploads();
+    final occupied = _occupiedIds(queue, _loadAttempts(), uploads);
+    final queuedDraft = draft.id.trim().isEmpty || occupied.contains(draft.id)
+        ? draft.copyWith(id: _allocateDraftId(occupied))
+        : draft;
     if (uploaded.any((entry) => entry != null)) {
-      final uploads = _loadUploads();
-      uploads[draft.id] = [
+      uploads[queuedDraft.id] = [
         for (final entry in uploaded)
           if (entry == null) null else _UploadedMedia(entry.id, entry.url),
       ];
       await _saveUploads(uploads);
+      queue = _loadQueue();
     }
-    await _saveQueue(_loadQueue()..add(draft));
+    await _saveQueue(queue..add(queuedDraft));
   }
 
-  Future<void> removeAt(int index) async {
+  Future<void> removeAt(int index) => _removeDrafts(index: index);
+
+  Future<void> removeAll() => _removeDrafts();
+
+  Future<void> _removeDrafts({int? index}) async {
     if (!isActive) return;
     final queue = _loadQueue();
-    if (index < 0 || index >= queue.length) return;
-    queue.removeAt(index);
+    if (index != null && (index < 0 || index >= queue.length)) return;
+    final attempts = _loadAttempts();
+    final uploads = _loadUploads();
+    if (_repairDraftIds(queue, attempts, uploads)) {
+      await _saveRepairedCaches(attempts, uploads);
+    }
+    if (index == null) {
+      queue.clear();
+    } else {
+      queue.removeAt(index);
+    }
     await _saveQueue(queue);
   }
 
-  Future<void> removeAll() async {
-    if (isActive) await _saveQueue([]);
+  Set<String> _occupiedIds(
+    List<ComposeDraft> queue,
+    Map<String, int> attempts,
+    Map<String, List<_UploadedMedia?>> uploads,
+  ) => {for (final draft in queue) draft.id, ...attempts.keys, ...uploads.keys};
+
+  String _allocateDraftId(Set<String> occupied) {
+    String id;
+    do {
+      final bytes = List.generate(16, (_) => _draftIdRandom.nextInt(256));
+      id = 'draft_${base64Url.encode(bytes).replaceAll('=', '')}';
+    } while (!occupied.add(id));
+    return id;
+  }
+
+  bool _repairDraftIds(
+    List<ComposeDraft> queue,
+    Map<String, int> attempts,
+    Map<String, List<_UploadedMedia?>> uploads,
+  ) {
+    final seen = <String>{};
+    final ambiguousIds = {
+      for (final draft in queue)
+        if (draft.id.trim().isEmpty || !seen.add(draft.id)) draft.id,
+    };
+    if (ambiguousIds.isEmpty) return false;
+
+    final occupied = _occupiedIds(queue, attempts, uploads);
+    for (var i = 0; i < queue.length; i++) {
+      final draft = queue[i];
+      if (ambiguousIds.contains(draft.id)) {
+        queue[i] = draft.copyWith(id: _allocateDraftId(occupied));
+      }
+    }
+    for (final id in ambiguousIds) {
+      attempts.remove(id);
+      uploads.remove(id);
+    }
+    return true;
+  }
+
+  Future<void> _saveRepairedCaches(
+    Map<String, int> attempts,
+    Map<String, List<_UploadedMedia?>> uploads,
+  ) async {
+    // Retire ambiguous cache entries before saving a queue with those IDs fixed.
+    // An interrupted repair can then safely start again from the old queue.
+    await _saveAttempts(attempts);
+    await _saveUploads(uploads);
   }
 
   Future<void> _saveQueue(List<ComposeDraft> queue) async {

@@ -1,6 +1,6 @@
 # fix-outbox-account-isolation · Keep pending reports with their authors
 
-Status: In progress. Technical lead approved the plan.
+Status: Done. Technical lead approved the implementation after independent verification.
 
 ## Summary
 
@@ -51,3 +51,9 @@ cd app
 ../.tooling/flutterw test --no-pub \
   test/features/compose test/core test/features/profile test/features/feed
 ```
+
+## Verification and sign-off
+
+Independent verification passed all 247 scoped Flutter tests. Flutter analysis found no issues, and `git diff --check` passed. The lockfile declares the existing `crypto` version as a direct dependency.
+
+Regression coverage includes account isolation, preservation of unowned legacy entries, original-owner recovery after an interrupted upload, old-queue invalidation after same-token sign-in, stale UI callbacks, and sync completion notifications. API tests verify that late unauthorized responses using absent or superseded credentials leave the current session intact. Runtime server switching and concurrent writes by the same account remain separate tickets.

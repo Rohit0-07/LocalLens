@@ -1,6 +1,6 @@
 # guard-postgres-seed-target · Require an explicit target for destructive PostgreSQL seeds
 
-Status: Verified in the working tree. Owner approved the policy and the technical lead signed off on the fix.
+Status: Done. Owner approved the policy and the technical lead signed off on the fix.
 
 ## Summary
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,16 @@ const _bob = Session(accessToken: 'bob-token', userId: 2);
 class MemoryLocalStore implements LocalStore {
   final Map<String, String> _storage = {};
   Session? _session = _alice;
+
+  String _outboxKey(String kind) => _storage.keys
+      .singleWhere((key) => key.startsWith('locallens_outbox_queue_v2_'))
+      .replaceFirst('_queue_', '_${kind}_');
+
+  Object? readOutboxState(String kind) =>
+      jsonDecode(_storage[_outboxKey(kind)]!);
+
+  Future<void> writeOutboxState(String kind, Object value) =>
+      setString(_outboxKey(kind), jsonEncode(value));
 
   @override
   String? getString(String key) => _storage[key];
@@ -347,6 +358,262 @@ void main() {
       mediaService.uploadCalls[1].url,
     ]);
   });
+
+  test(
+    'unsaved reports keep separate media and retries across restart',
+    () async {
+      final store = MemoryLocalStore();
+      final repository = TrackingFeedRepository();
+      final mediaService = FakeMediaService();
+      final outbox = buildContainer(
+        store,
+        repository,
+        mediaService,
+      ).read(offlineOutboxProvider);
+      await outbox.enqueue(
+        const ComposeDraft(
+          title: 'First report',
+          media: [CapturedMedia(bytesBase64: 'aGVsbG8=')],
+        ),
+      );
+      await outbox.enqueue(
+        const ComposeDraft(
+          title: 'Second report',
+          media: [CapturedMedia(bytesBase64: 'd29ybGQ=')],
+        ),
+      );
+      final ids = outbox.getPendingQueue().map((draft) => draft.id).toList();
+      expect(ids.map((id) => id.trim()), everyElement(isNotEmpty));
+      expect(ids.toSet(), hasLength(2));
+
+      final restored = buildContainer(
+        store,
+        repository,
+        mediaService,
+      ).read(offlineOutboxProvider);
+      expect(restored.getPendingQueue().map((draft) => draft.id), ids);
+      repository.beforeCreateResult = () async {
+        if (repository.createIssueCalls.length == 1) throw Exception('offline');
+      };
+      expect(await restored.flush(), 1);
+      expect(mediaService.uploadCalls.map((call) => utf8.decode(call.bytes)), [
+        'hello',
+        'world',
+      ]);
+      expect(repository.createIssueCalls.map((call) => call.mediaUrls), [
+        [mediaService.uploadCalls[0].url],
+        [mediaService.uploadCalls[1].url],
+      ]);
+      expect(store.readOutboxState('attempts'), {ids.first: 1});
+      expect((store.readOutboxState('uploads') as Map).keys, [ids.first]);
+
+      final retry = buildContainer(
+        store,
+        repository,
+        mediaService,
+      ).read(offlineOutboxProvider);
+      expect(retry.getPendingQueue().single.id, ids.first);
+      expect(await retry.flush(), 1);
+      expect(repository.createIssueCalls.last.title, 'First report');
+      expect(repository.createIssueCalls.last.mediaUrls, [
+        mediaService.uploadCalls.first.url,
+      ]);
+      expect(mediaService.uploadCalls, hasLength(2));
+      expect(retry.getPendingQueue(), isEmpty);
+    },
+  );
+
+  test(
+    'enqueue reserves cached IDs and keeps bound submission upload slots',
+    () async {
+      final store = MemoryLocalStore();
+      final repository = TrackingFeedRepository();
+      final mediaService = FakeMediaService();
+      final outbox = buildContainer(
+        store,
+        repository,
+        mediaService,
+      ).read(offlineOutboxProvider);
+      const earlier = ComposeDraft(id: 'queued', title: 'Earlier report');
+      await outbox.enqueue(earlier);
+      await store.writeOutboxState('attempts', {'attempts-only': 5});
+      await store.writeOutboxState('uploads', {
+        'uploads-only': [
+          {'id': 'orphan-upload', 'url': '/orphan.jpg'},
+        ],
+      });
+      await outbox.enqueue(
+        const ComposeDraft(
+          id: 'attempts-only',
+          title: 'Report with a reserved retry ID',
+        ),
+      );
+      await outbox.enqueue(
+        const ComposeDraft(
+          id: 'uploads-only',
+          title: 'Report with a reserved upload ID',
+        ),
+      );
+      final savedUpload = MediaUploadResult.fromJson({
+        'id': 'saved-upload',
+        'url': '/saved.jpg',
+        'thumbnail_url': '/saved-thumb.jpg',
+        'created_at': '2026-08-19T09:00:00Z',
+      });
+      await outbox.bindSubmission()(
+        const ComposeDraft(
+          id: 'queued',
+          title: 'Partially uploaded report',
+          media: [
+            CapturedMedia(bytesBase64: 'aGVsbG8='),
+            CapturedMedia(bytesBase64: 'd29ybGQ='),
+          ],
+        ),
+        [null, savedUpload],
+      );
+
+      final pending = outbox.getPendingQueue();
+      expect(pending.first, earlier);
+      final assignedIds = pending.skip(1).map((draft) => draft.id).toSet();
+      expect(assignedIds, hasLength(3));
+      expect(
+        assignedIds.intersection({'queued', 'attempts-only', 'uploads-only'}),
+        isEmpty,
+      );
+      final restored = buildContainer(
+        store,
+        repository,
+        mediaService,
+      ).read(offlineOutboxProvider);
+      expect(restored.getPendingQueue(), pending);
+      expect(await restored.flush(), 4);
+      expect(mediaService.uploadCalls, hasLength(1));
+      expect(utf8.decode(mediaService.uploadCalls.single.bytes), 'hello');
+      expect(repository.createIssueCalls.first.mediaUrls, isEmpty);
+      expect(repository.createIssueCalls.last.mediaUrls, [
+        mediaService.uploadCalls.single.url,
+        savedUpload.url,
+      ]);
+      expect(mediaService.deleteCalls, isEmpty);
+    },
+  );
+
+  for (final removeFirst in [false, true]) {
+    test(
+      'repairs persisted IDs ${removeFirst ? 'before removing a draft' : 'before flushing'}',
+      () async {
+        final store = MemoryLocalStore();
+        final repository = TrackingFeedRepository();
+        final mediaService = FakeMediaService();
+        final outbox = buildContainer(
+          store,
+          repository,
+          mediaService,
+        ).read(offlineOutboxProvider);
+        await outbox.enqueue(const ComposeDraft(id: 'scope'));
+        const drafts = [
+          ComposeDraft(
+            id: 'shared',
+            title: 'First duplicate',
+            media: [CapturedMedia(bytesBase64: 'YQ==')],
+          ),
+          ComposeDraft(
+            id: 'shared',
+            title: 'Second duplicate',
+            media: [CapturedMedia(bytesBase64: 'Yg==')],
+          ),
+          ComposeDraft(
+            title: 'Blank ID',
+            media: [CapturedMedia(bytesBase64: 'Yw==')],
+          ),
+          ComposeDraft(
+            id: ' \t',
+            title: 'Whitespace ID',
+            media: [CapturedMedia(bytesBase64: 'ZA==')],
+          ),
+          ComposeDraft(
+            id: 'unique',
+            title: 'Unique ID',
+            media: [CapturedMedia(bytesBase64: 'ZQ==')],
+          ),
+        ];
+        const oldIds = ['shared', '', ' \t'];
+        const validUpload = {'id': 'valid-upload', 'url': '/valid.jpg'};
+        await store.writeOutboxState(
+          'queue',
+          drafts.map((draft) => draft.toJson()).toList(),
+        );
+        await store.writeOutboxState('attempts', {
+          for (final id in oldIds) id: 5,
+          'unique': 2,
+        });
+        await store.writeOutboxState('uploads', {
+          for (final id in oldIds)
+            id: [
+              {'id': 'ambiguous-upload', 'url': '/ambiguous.jpg'},
+            ],
+          'unique': [validUpload],
+        });
+        final expected = removeFirst ? drafts.skip(1).toList() : drafts;
+        if (removeFirst) {
+          await outbox.removeAt(0);
+          expect(
+            outbox.getPendingQueue().map((draft) => draft.title),
+            expected.map((draft) => draft.title),
+          );
+          expect(
+            outbox.getPendingQueue().map((draft) => draft.id),
+            everyElement(isNot(isIn(oldIds))),
+          );
+          expect(mediaService.deleteCalls, isEmpty);
+        }
+
+        final restored = buildContainer(
+          store,
+          repository,
+          mediaService,
+        ).read(offlineOutboxProvider);
+        List<ComposeDraft>? queueBeforeUpload;
+        Object? attemptsBeforeUpload;
+        Object? uploadsBeforeUpload;
+        mediaService.onUpload = () async {
+          queueBeforeUpload ??= restored.getPendingQueue();
+          attemptsBeforeUpload ??= store.readOutboxState('attempts');
+          uploadsBeforeUpload ??= store.readOutboxState('uploads');
+        };
+        repository.beforeCreateResult = () async => throw Exception('offline');
+        expect(await restored.flush(), 0);
+        final repaired = restored.getPendingQueue();
+        final ids = repaired.map((draft) => draft.id).toSet();
+        expect(ids, hasLength(expected.length));
+        expect(ids.intersection(oldIds.toSet()), isEmpty);
+        expect(repaired.last.id, 'unique');
+        for (var index = 0; index < expected.length; index++) {
+          expect(
+            repaired[index].copyWith(id: expected[index].id),
+            expected[index],
+          );
+        }
+        expect(queueBeforeUpload, repaired);
+        expect(attemptsBeforeUpload, {'unique': 2});
+        expect(uploadsBeforeUpload, {
+          'unique': [validUpload],
+        });
+        expect(store.readOutboxState('attempts'), {
+          for (final id in ids) id: id == 'unique' ? 3 : 1,
+        });
+        expect(
+          mediaService.uploadCalls.map((call) => utf8.decode(call.bytes)),
+          removeFirst ? ['b', 'c', 'd'] : ['a', 'b', 'c', 'd'],
+        );
+        expect(repository.createIssueCalls.map((call) => call.mediaUrls), [
+          for (final call in mediaService.uploadCalls) [call.url],
+          [validUpload['url']],
+        ]);
+        expect(mediaService.deleteCalls, isEmpty);
+      },
+    );
+  }
 
   test('permanently failing draft is dropped and uploaded media deleted',
       () async {

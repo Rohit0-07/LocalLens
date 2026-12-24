@@ -1,6 +1,6 @@
 # fix-report-visibility · Enforce report visibility across the API
 
-Status: Verified in the working tree. Owner approved the Shield Mode verification policy.
+Status: Done. Owner approved the Shield Mode verification policy.
 
 ## Summary
 

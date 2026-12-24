@@ -1,6 +1,6 @@
 # fix-database-url-precedence · Honor an explicitly selected database
 
-Status: Verified in the working tree. Technical lead approved the database URL precedence fix.
+Status: Done. Technical lead approved the database URL precedence fix.
 
 ## Summary
 
