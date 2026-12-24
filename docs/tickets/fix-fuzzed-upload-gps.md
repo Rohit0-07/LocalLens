@@ -1,6 +1,6 @@
 # fix-fuzzed-upload-gps · Keep precise GPS out of fuzzed JPEGs
 
-Status: Verified in the working tree. Technical lead approved this fix for explicitly fuzzed uploads.
+Status: Done. Technical lead approved this fix for explicitly fuzzed uploads.
 
 ## Summary
 
