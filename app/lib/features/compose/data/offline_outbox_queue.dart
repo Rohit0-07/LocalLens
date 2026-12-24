@@ -34,6 +34,22 @@ class _UploadedMedia {
   }
 }
 
+class _SerialQueue {
+  Future<void> _tail = Future.value();
+
+  Future<T> run<T>(Future<T> Function() action) {
+    final next = _tail.then((_) => action());
+    _tail = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
+}
+
+class _OutboxScope {
+  final storage = _SerialQueue();
+  final flushes = _SerialQueue();
+  final reservedIds = <String>{};
+}
+
 class OfflineOutboxQueue {
   OfflineOutboxQueue(
     this._localStore,
@@ -66,6 +82,11 @@ class OfflineOutboxQueue {
   final bool Function() _isSessionCurrent;
   final String? _scope;
   bool _invalidated = false;
+
+  static final _scopes = Expando<Map<String, _OutboxScope>>();
+  late final _OutboxScope? _scopeState = _scope == null
+      ? null
+      : (_scopes[_localStore] ??= {}).putIfAbsent(_scope, _OutboxScope.new);
 
   String get _outboxKey => 'locallens_outbox_queue_v2_$_scope';
   String get _attemptsKey => 'locallens_outbox_attempts_v2_$_scope';
@@ -103,117 +124,165 @@ class OfflineOutboxQueue {
   Future<void> Function(ComposeDraft, List<MediaUploadResult?>)
   bindSubmission() {
     requireActiveSession();
-    return _enqueue;
+    return (draft, uploaded) =>
+        _scopeState!.storage.run(() => _enqueue(draft, uploaded));
   }
 
   int get pendingCount => getPendingQueue().length;
 
-  Future<void> _inFlight = Future.value();
-
-  /// Rejects concurrent flushes by deferring to the one already running, so a
-  /// radio flap + app-start sync can't publish the same draft twice.
-  Future<int> flush() {
-    final running = _inFlight;
-    final next = running.then((_) => _flushInternal());
-    _inFlight = next.then((_) {}, onError: (Object _) {});
-    return next;
+  /// Serializes flushes even when a session refresh recreates the queue.
+  Future<int> flush() async {
+    final scope = _scopeState;
+    if (scope == null) return 0;
+    return scope.flushes.run(() => _flushInternal(scope));
   }
 
-  Future<int> _flushInternal() async {
-    if (!isActive) return 0;
-    final queue = _loadQueue();
-    if (queue.isEmpty) return 0;
+  Future<int> _flushInternal(_OutboxScope scope) async {
+    final snapshot = await scope.storage.run(() async {
+      if (!isActive) return null;
+      final queue = _loadQueue();
+      if (queue.isEmpty) return null;
 
-    final attempts = _loadAttempts();
-    final uploads = _loadUploads();
-    if (_repairDraftIds(queue, attempts, uploads)) {
-      await _saveRepairedCaches(attempts, uploads);
-      await _saveQueue(queue);
-    }
-
-    int successCount = 0;
-    final remaining = <ComposeDraft>[];
-
-    var index = 0;
-    drafts:
-    for (; index < queue.length; index++) {
-      if (!isActive) break;
-      final draft = queue[index];
-      if ((attempts[draft.id] ?? 0) >= _maxAttempts) {
-        // Permanently failing draft; drop it rather than retry forever.
-        if (!await _deleteUnlinkedMedia(uploads[draft.id] ?? [])) break;
-        attempts.remove(draft.id);
-        uploads.remove(draft.id);
-        continue;
+      final attempts = _loadAttempts();
+      final uploads = _loadUploads();
+      if (_repairDraftIds(queue, attempts, uploads)) {
+        await _saveRepairedCaches(attempts, uploads);
+        await _saveQueue(queue);
       }
+      // A deleted ID still belongs to this snapshot until its flush finishes.
+      scope.reservedIds.addAll(queue.map((draft) => draft.id));
+      return (queue, attempts, uploads);
+    });
+    if (snapshot == null) return 0;
+
+    final (queue, attempts, uploads) = snapshot;
+    var successCount = 0;
+    try {
+      for (final draft in queue) {
+        if (!isActive) break;
+        if (!_isPending(draft.id)) continue;
+        if (await _flushDraft(
+          draft,
+          attempts[draft.id] ?? 0,
+          uploads[draft.id],
+        )) {
+          successCount++;
+        }
+      }
+    } finally {
+      scope.reservedIds.clear();
+    }
+    return successCount;
+  }
+
+  Future<bool> _flushDraft(
+    ComposeDraft draft,
+    int previousAttempts,
+    List<_UploadedMedia?>? cachedUploads,
+  ) async {
+    final uploaded = cachedUploads ?? <_UploadedMedia?>[];
+    var published = false;
+    var attempt = previousAttempts;
+    var shouldDrop = attempt >= _maxAttempts;
+    if (!shouldDrop) {
       try {
-        final coords = _resolveCoords(draft);
-        final uploaded = uploads.putIfAbsent(
-          draft.id,
-          () => List<_UploadedMedia?>.filled(
-            draft.media.length,
-            null,
-            growable: true,
-          ),
-        );
-        final mediaUrls = <String>[];
-        for (var i = 0; i < draft.media.length; i++) {
-          final existing = i < uploaded.length ? uploaded[i] : null;
-          if (existing != null) {
-            mediaUrls.add(existing.url);
-            continue;
+        published = await _publishDraft(draft, uploaded);
+      } catch (error) {
+        if (isActive) {
+          // Validation errors are permanent. Other errors use the retry budget.
+          if (_isValidationError(error)) {
+            shouldDrop = true;
+          } else {
+            shouldDrop = ++attempt >= _maxAttempts;
           }
-          if (!isActive) break drafts;
-          final result = await _uploadMedia(draft.media[i], draft.isFuzzed);
-          while (uploaded.length <= i) {
-            uploaded.add(null);
-          }
-          uploaded[i] = _UploadedMedia(result.id, result.url);
-          mediaUrls.add(result.url);
-        }
-        if (!isActive) break;
-        await _feedRepository.createIssue(
-          title: draft.title,
-          description: draft.description,
-          category: draft.category,
-          latitude: coords.lat,
-          longitude: coords.lng,
-          isAnonymous: draft.isAnonymous,
-          isFuzzed: draft.isFuzzed,
-          isShielded: draft.isShielded,
-          mediaUrls: mediaUrls,
-        );
-        uploads.remove(draft.id);
-        attempts.remove(draft.id);
-        successCount++;
-      } catch (e) {
-        if (!isActive) break;
-        // Permanent validation failures (invalid_image, media_too_large, 400
-        // base64) will never succeed on retry — drop immediately instead of
-        // burning the 5-attempt budget and misleading the user with lingering
-        // outbox entries.
-        final permanent = _isValidationError(e);
-        final attempt = (attempts[draft.id] ?? 0) + 1;
-        if (!permanent) attempts[draft.id] = attempt;
-        if (!permanent && attempt < _maxAttempts) {
-          remaining.add(draft);
-        } else {
-          // Draft exceeded its retry budget; roll back media that were
-          // uploaded but never linked to an issue, mirroring the direct path.
-          if (!await _deleteUnlinkedMedia(uploads[draft.id] ?? [])) break;
-          uploads.remove(draft.id);
-          if (permanent) attempts.remove(draft.id);
         }
       }
     }
 
+    final retire =
+        published ||
+        (shouldDrop && await _deleteUnlinkedMedia(draft.id, uploaded));
     // The keys still belong to this queue's owner after invalidation. Preserve
     // interrupted work and retain the result of any already confirmed publish.
-    remaining.addAll(queue.skip(index));
-    await _saveQueue(remaining);
-    await _saveAttempts(attempts);
-    await _saveUploads(uploads);
-    return successCount;
+    await _mergeDraftResult(
+      draft.id,
+      retire: retire,
+      attempt: attempt == previousAttempts ? null : attempt,
+      uploaded: cachedUploads != null || uploaded.isNotEmpty ? uploaded : null,
+    );
+    return published;
+  }
+
+  Future<bool> _publishDraft(
+    ComposeDraft draft,
+    List<_UploadedMedia?> uploaded,
+  ) async {
+    final coords = _resolveCoords(draft);
+    final mediaUrls = <String>[];
+    for (var index = 0; index < draft.media.length; index++) {
+      final existing = index < uploaded.length ? uploaded[index] : null;
+      if (existing != null) {
+        mediaUrls.add(existing.url);
+        continue;
+      }
+      if (!isActive || !_isPending(draft.id)) return false;
+      final result = await _uploadMedia(draft.media[index], draft.isFuzzed);
+      while (uploaded.length <= index) {
+        uploaded.add(null);
+      }
+      uploaded[index] = _UploadedMedia(result.id, result.url);
+      mediaUrls.add(result.url);
+    }
+    if (!isActive || !_isPending(draft.id)) return false;
+    await _feedRepository.createIssue(
+      title: draft.title,
+      description: draft.description,
+      category: draft.category,
+      latitude: coords.lat,
+      longitude: coords.lng,
+      isAnonymous: draft.isAnonymous,
+      isFuzzed: draft.isFuzzed,
+      isShielded: draft.isShielded,
+      mediaUrls: mediaUrls,
+    );
+    return true;
+  }
+
+  Future<void> _mergeDraftResult(
+    String id, {
+    required bool retire,
+    required int? attempt,
+    required List<_UploadedMedia?>? uploaded,
+  }) => _scopeState!.storage.run(() async {
+    final queue = _loadQueue();
+    if (!queue.any((draft) => draft.id == id)) return;
+    if (retire) {
+      await _retireDrafts(queue, _loadAttempts(), _loadUploads(), {id});
+      return;
+    }
+    if (attempt != null) {
+      await _saveAttempts(_loadAttempts()..[id] = attempt);
+    }
+    if (uploaded != null) {
+      await _saveUploads(_loadUploads()..[id] = uploaded);
+    }
+  });
+
+  bool _isPending(String id) => _loadQueue().any((draft) => draft.id == id);
+
+  Future<void> _retireDrafts(
+    List<ComposeDraft> queue,
+    Map<String, int> attempts,
+    Map<String, List<_UploadedMedia?>> uploads,
+    Set<String> ids,
+  ) async {
+    await _saveQueue(queue..removeWhere((draft) => ids.contains(draft.id)));
+    final previousAttempts = attempts.length;
+    final previousUploads = uploads.length;
+    attempts.removeWhere((id, _) => ids.contains(id));
+    uploads.removeWhere((id, _) => ids.contains(id));
+    if (attempts.length != previousAttempts) await _saveAttempts(attempts);
+    if (uploads.length != previousUploads) await _saveUploads(uploads);
   }
 
   Map<String, int> _loadAttempts() {
@@ -263,11 +332,14 @@ class OfflineOutboxQueue {
 
   /// Deletes server media rows that were uploaded but never linked to an
   /// issue, mirroring the direct-publish path's rollback.
-  Future<bool> _deleteUnlinkedMedia(List<_UploadedMedia?> uploaded) async {
+  Future<bool> _deleteUnlinkedMedia(
+    String draftId,
+    List<_UploadedMedia?> uploaded,
+  ) async {
     for (var index = 0; index < uploaded.length; index++) {
       final id = uploaded[index]?.id;
       if (id == null || id.isEmpty) continue;
-      if (!isActive) return false;
+      if (!isActive || !_isPending(draftId)) return false;
       try {
         await _mediaService.deleteMedia(id);
         uploaded[index] = null;
@@ -301,14 +373,17 @@ class OfflineOutboxQueue {
   }
 
   Future<void> enqueue(ComposeDraft draft) async {
-    if (isActive) await _enqueue(draft, const []);
+    if (!isActive) return;
+    await _scopeState!.storage.run(() async {
+      if (isActive) await _enqueue(draft, const []);
+    });
   }
 
   Future<void> _enqueue(
     ComposeDraft draft,
     List<MediaUploadResult?> uploaded,
   ) async {
-    var queue = _loadQueue();
+    final queue = _loadQueue();
     final uploads = _loadUploads();
     final occupied = _occupiedIds(queue, _loadAttempts(), uploads);
     final queuedDraft = draft.id.trim().isEmpty || occupied.contains(draft.id)
@@ -320,37 +395,64 @@ class OfflineOutboxQueue {
           if (entry == null) null else _UploadedMedia(entry.id, entry.url),
       ];
       await _saveUploads(uploads);
-      queue = _loadQueue();
     }
     await _saveQueue(queue..add(queuedDraft));
   }
 
-  Future<void> removeAt(int index) => _removeDrafts(index: index);
+  Future<void> removeAt(int index) async {
+    final queue = getPendingQueue();
+    if (index < 0 || index >= queue.length) return;
+    await removeDraft(queue[index], index: index);
+  }
+
+  /// Removes the draft as displayed, even if earlier rows have since synced.
+  Future<void> removeDraft(ComposeDraft draft, {required int index}) =>
+      _removeDrafts(draft: draft, index: index);
 
   Future<void> removeAll() => _removeDrafts();
 
-  Future<void> _removeDrafts({int? index}) async {
+  Future<void> _removeDrafts({ComposeDraft? draft, int? index}) async {
     if (!isActive) return;
-    final queue = _loadQueue();
-    if (index != null && (index < 0 || index >= queue.length)) return;
-    final attempts = _loadAttempts();
-    final uploads = _loadUploads();
-    if (_repairDraftIds(queue, attempts, uploads)) {
-      await _saveRepairedCaches(attempts, uploads);
-    }
-    if (index == null) {
-      queue.clear();
-    } else {
-      queue.removeAt(index);
-    }
-    await _saveQueue(queue);
+    await _scopeState!.storage.run(() async {
+      if (!isActive) return;
+      final queue = _loadQueue();
+      int? selectedIndex;
+      if (draft != null) {
+        // Resolve legacy drafts by value before repairing their stored IDs.
+        selectedIndex = queue.indexOf(draft);
+        if (selectedIndex == -1) return;
+        if (selectedIndex != queue.lastIndexOf(draft)) {
+          if (index == null ||
+              index < 0 ||
+              index >= queue.length ||
+              queue[index] != draft) {
+            return;
+          }
+          selectedIndex = index;
+        }
+      }
+      final attempts = _loadAttempts();
+      final uploads = _loadUploads();
+      if (_repairDraftIds(queue, attempts, uploads)) {
+        await _saveRepairedCaches(attempts, uploads);
+      }
+      final ids = selectedIndex == null
+          ? queue.map((draft) => draft.id).toSet()
+          : {queue[selectedIndex].id};
+      await _retireDrafts(queue, attempts, uploads, ids);
+    });
   }
 
   Set<String> _occupiedIds(
     List<ComposeDraft> queue,
     Map<String, int> attempts,
     Map<String, List<_UploadedMedia?>> uploads,
-  ) => {for (final draft in queue) draft.id, ...attempts.keys, ...uploads.keys};
+  ) => {
+    for (final draft in queue) draft.id,
+    ...attempts.keys,
+    ...uploads.keys,
+    ..._scopeState!.reservedIds,
+  };
 
   String _allocateDraftId(Set<String> occupied) {
     String id;

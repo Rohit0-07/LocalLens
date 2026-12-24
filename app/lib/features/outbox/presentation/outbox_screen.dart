@@ -43,8 +43,12 @@ class _OutboxScreenState extends ConsumerState<OutboxScreen> {
     }
   }
 
-  Future<void> _deleteItem(OfflineOutboxQueue outbox, int index) async {
-    await outbox.removeAt(index);
+  Future<void> _deleteItem(
+    OfflineOutboxQueue outbox,
+    ComposeDraft draft,
+    int index,
+  ) async {
+    await outbox.removeDraft(draft, index: index);
     if (mounted) setState(() {});
   }
 
@@ -94,7 +98,7 @@ class _OutboxScreenState extends ConsumerState<OutboxScreen> {
                       final draft = items[index];
                       return _OutboxItemCard(
                         draft: draft,
-                        onDelete: () => _deleteItem(outbox, index),
+                        onDelete: () => _deleteItem(outbox, draft, index),
                       );
                     },
                   ),

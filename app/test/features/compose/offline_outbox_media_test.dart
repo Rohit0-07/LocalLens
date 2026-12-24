@@ -640,6 +640,205 @@ void main() {
     expect(mediaService.deleteCalls, ['media_1']);
   });
 
+  for (final fails in [false, true]) {
+    test(
+      'queue edits survive a ${fails ? 'failed' : 'successful'} flush',
+      () async {
+        final store = MemoryLocalStore();
+        final repository = TrackingFeedRepository();
+        final mediaService = FakeMediaService();
+        final outbox = buildContainer(
+          store,
+          repository,
+          mediaService,
+        ).read(offlineOutboxProvider);
+        const publishing = ComposeDraft(
+          id: 'publishing',
+          title: 'Publishing',
+          media: [CapturedMedia(bytesBase64: 'YQ==')],
+        );
+        const removed = ComposeDraft(id: 'removed', title: 'Remove me');
+        const added = ComposeDraft(id: 'added', title: 'New report');
+        await outbox.enqueue(publishing);
+        await outbox.enqueue(removed);
+        await store.writeOutboxState('attempts', {removed.id: 2});
+        await store.writeOutboxState('uploads', {
+          removed.id: [
+            {'id': 'old-media', 'url': '/old.jpg'},
+          ],
+        });
+
+        final started = Completer<void>();
+        final release = Completer<void>();
+        mediaService.onUpload = () {
+          started.complete();
+          return release.future;
+        };
+        if (fails) {
+          repository.beforeCreateResult = () async => throw Exception('offline');
+        }
+        final flushing = outbox.flush();
+        await started.future;
+        await outbox.enqueue(added);
+        await outbox.removeDraft(removed, index: 1);
+        expect(outbox.getPendingQueue(), [publishing, added]);
+        release.complete();
+        expect(await flushing, fails ? 0 : 1);
+
+        expect(outbox.getPendingQueue(), [if (fails) publishing, added]);
+        expect(store.readOutboxState('attempts'), {if (fails) publishing.id: 1});
+        expect(store.readOutboxState('uploads'), {
+          if (fails)
+            publishing.id: [
+              {'id': 'media_1', 'url': mediaService.uploadCalls.single.url},
+            ],
+        });
+        expect(repository.createIssueCalls.single.title, publishing.title);
+        expect(mediaService.deleteCalls, isEmpty);
+      },
+    );
+  }
+
+  for (final sent in [false, true]) {
+    test(
+      'a removed draft can be re-enqueued while its ${sent ? 'issue' : 'upload'} request runs',
+      () async {
+        final store = MemoryLocalStore();
+        final repository = TrackingFeedRepository();
+        final mediaService = FakeMediaService();
+        final outbox = buildContainer(
+          store,
+          repository,
+          mediaService,
+        ).read(offlineOutboxProvider);
+        const draft = ComposeDraft(
+          id: 'reuse',
+          title: 'Report',
+          media: [
+            CapturedMedia(bytesBase64: 'YQ=='),
+            CapturedMedia(bytesBase64: 'Yg=='),
+            CapturedMedia(bytesBase64: 'Yw=='),
+          ],
+        );
+        await outbox.enqueue(draft);
+        await store.writeOutboxState('attempts', {draft.id: 2});
+        await store.writeOutboxState('uploads', {
+          draft.id: [
+            {'id': 'old-media', 'url': '/old.jpg'},
+          ],
+        });
+
+        final started = Completer<void>();
+        final release = Completer<void>();
+        Future<void> pauseRequest() {
+          started.complete();
+          return release.future;
+        }
+
+        if (sent) {
+          repository.beforeCreateResult = pauseRequest;
+        } else {
+          mediaService.onUpload = pauseRequest;
+        }
+        final flushing = outbox.flush();
+        await started.future;
+        await outbox.removeDraft(draft, index: 0);
+        await outbox.enqueue(draft);
+        final replacement = outbox.getPendingQueue().single;
+        expect(replacement.id, isNot(draft.id));
+        expect(replacement.copyWith(id: draft.id), draft);
+
+        release.complete();
+        expect(await flushing, sent ? 1 : 0);
+        expect(outbox.getPendingQueue(), [replacement]);
+        expect(store.readOutboxState('attempts'), isEmpty);
+        expect(store.readOutboxState('uploads'), isEmpty);
+        expect(repository.createIssueCalls, hasLength(sent ? 1 : 0));
+        expect(mediaService.uploadCalls, hasLength(sent ? 2 : 1));
+        expect(mediaService.deleteCalls, isEmpty);
+      },
+    );
+  }
+
+  test('delete uses the displayed draft when a flush shifts its index', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final mediaService = FakeMediaService();
+    final outbox = buildContainer(
+      store,
+      repository,
+      mediaService,
+    ).read(offlineOutboxProvider);
+    const first = ComposeDraft(id: 'first', title: 'First');
+    const second = ComposeDraft(
+      id: 'second',
+      title: 'Second',
+      media: [CapturedMedia(bytesBase64: 'YQ==')],
+    );
+    const third = ComposeDraft(id: 'third', title: 'Third');
+    for (final draft in [first, second, third]) {
+      await outbox.enqueue(draft);
+    }
+    final displayed = outbox.getPendingQueue();
+    final started = Completer<void>();
+    final release = Completer<void>();
+    mediaService.onUpload = () {
+      started.complete();
+      return release.future;
+    };
+
+    final flushing = outbox.flush();
+    await started.future;
+    expect(outbox.getPendingQueue(), [second, third]);
+    await outbox.removeDraft(displayed.first, index: 0);
+    expect(outbox.getPendingQueue(), [second, third]);
+    await outbox.removeDraft(displayed[1], index: 1);
+    expect(outbox.getPendingQueue(), [third]);
+    release.complete();
+
+    expect(await flushing, 2);
+    expect(repository.createIssueCalls.map((call) => call.title), [
+      first.title,
+      third.title,
+    ]);
+    expect(outbox.getPendingQueue(), isEmpty);
+  });
+
+  test('a refreshed outbox waits for the prior flush for its account', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final container = buildContainer(store, repository, FakeMediaService());
+    final sessions = container.read(sessionProvider.notifier);
+    final outbox = container.read(offlineOutboxProvider);
+    await outbox.enqueue(const ComposeDraft(id: 'first', title: 'First'));
+
+    final started = Completer<void>();
+    final release = Completer<void>();
+    repository.beforeCreateResult = () {
+      if (repository.createIssueCalls.length != 1) return Future.value();
+      started.complete();
+      return release.future;
+    };
+    final flushing = outbox.flush();
+    await started.future;
+    await sessions.signIn(const Session(accessToken: 'renewed-token', userId: 1));
+    final refreshed = container.read(offlineOutboxProvider);
+    expect(refreshed, isNot(same(outbox)));
+    final refreshedFlush = refreshed.flush();
+    await refreshed.enqueue(const ComposeDraft(id: 'second', title: 'Second'));
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.createIssueCalls.single.title, 'First');
+    release.complete();
+
+    expect(await flushing, 1);
+    expect(await refreshedFlush, 1);
+    expect(repository.createIssueCalls.map((call) => call.title), [
+      'First',
+      'Second',
+    ]);
+    expect(refreshed.getPendingQueue(), isEmpty);
+  });
+
   test('scopes queue entries by account and full API base URL', () async {
     final store = MemoryLocalStore();
     final repository = TrackingFeedRepository();
