@@ -1,10 +1,10 @@
 # fix-outbox-concurrent-writes · Keep changes made during sync
 
-Status: In progress. Technical lead approved the plan.
+Status: Done. Technical lead signed off after independent verification on the topic branch.
 
 ## Summary
 
-An outbox flush replaces stored queue and retry state with a snapshot it held during network calls. This can lose a new report or restore one the user already removed. Flushing from two queue instances for the same account can also dispatch the same report twice. See [bug 06](review-bugs-2026-12-22.md).
+An outbox flush used to replace stored queue and retry state with a snapshot it held during network calls. This could lose a new report or restore one the user already removed. Flushing from two queue instances for the same account could also dispatch the same report twice. See [bug 06](../review-bugs-2026-12-22.md).
 
 ## Files to touch
 
@@ -40,6 +40,8 @@ cd app
 ../.tooling/flutterw test --no-pub test/features/compose test/core
 ```
 
-## Verification checkpoint
+## Verification and sign-off
 
-The initial implementation passed all 127 independent compose and core tests and Flutter analysis. The tester found an uncovered edge case where background sync repairs a legacy ID after its card renders. The ticket remains open until deleting the stale card can prevent an unsent issue request, and the regression and scoped suite pass.
+The initial implementation passed 127 independent compose and core tests. The tester found a case where background sync could repair a legacy ID after its card rendered. The final amendment tracks the repaired row for that card, including when two legacy reports had matching contents.
+
+The final topic branch passed all 129 scoped tests, including both new legacy-card regressions, and Flutter analysis found no issues. The tests verify that a stale card can delete its own repaired report before issue dispatch and cannot delete another report with identical contents.

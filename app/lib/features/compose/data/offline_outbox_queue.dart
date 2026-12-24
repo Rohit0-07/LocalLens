@@ -44,10 +44,16 @@ class _SerialQueue {
   }
 }
 
+typedef _LegacySlot = ({int generation, int index, String id});
+
 class _OutboxScope {
   final storage = _SerialQueue();
   final flushes = _SerialQueue();
   final reservedIds = <String>{};
+  // Equal legacy draft values can represent different rendered rows.
+  final legacySelections = Expando<_LegacySlot>();
+  final repairedIds = <_LegacySlot, String>{};
+  int repairGeneration = 0;
 }
 
 class OfflineOutboxQueue {
@@ -145,9 +151,10 @@ class OfflineOutboxQueue {
 
       final attempts = _loadAttempts();
       final uploads = _loadUploads();
-      if (_repairDraftIds(queue, attempts, uploads)) {
+      final repairs = _repairDraftIds(queue, attempts, uploads);
+      if (repairs.isNotEmpty) {
         await _saveRepairedCaches(attempts, uploads);
-        await _saveQueue(queue);
+        await _saveQueue(queue, repairs: repairs);
       }
       // A deleted ID still belongs to this snapshot until its flush finishes.
       scope.reservedIds.addAll(queue.map((draft) => draft.id));
@@ -274,9 +281,14 @@ class OfflineOutboxQueue {
     List<ComposeDraft> queue,
     Map<String, int> attempts,
     Map<String, List<_UploadedMedia?>> uploads,
-    Set<String> ids,
-  ) async {
-    await _saveQueue(queue..removeWhere((draft) => ids.contains(draft.id)));
+    Set<String> ids, {
+    Map<_LegacySlot, String> repairs = const {},
+  }) async {
+    await _saveQueue(
+      queue..removeWhere((draft) => ids.contains(draft.id)),
+      repairs: repairs,
+    );
+    _scopeState!.repairedIds.removeWhere((_, id) => ids.contains(id));
     final previousAttempts = attempts.length;
     final previousUploads = uploads.length;
     attempts.removeWhere((id, _) => ids.contains(id));
@@ -357,7 +369,23 @@ class OfflineOutboxQueue {
     return false;
   }
 
-  List<ComposeDraft> getPendingQueue() => _isCurrentScope ? _loadQueue() : [];
+  List<ComposeDraft> getPendingQueue() {
+    if (!_isCurrentScope) return [];
+    final queue = _loadQueue();
+    final scope = _scopeState!;
+    final ambiguousIds = _ambiguousDraftIds(queue);
+    for (var index = 0; index < queue.length; index++) {
+      final draft = queue[index];
+      if (ambiguousIds.contains(draft.id)) {
+        scope.legacySelections[draft] = (
+          generation: scope.repairGeneration,
+          index: index,
+          id: draft.id,
+        );
+      }
+    }
+    return queue;
+  }
 
   List<ComposeDraft> _loadQueue() {
     final raw = _localStore.getString(_outboxKey);
@@ -416,31 +444,44 @@ class OfflineOutboxQueue {
     await _scopeState!.storage.run(() async {
       if (!isActive) return;
       final queue = _loadQueue();
-      int? selectedIndex;
-      if (draft != null) {
-        // Resolve legacy drafts by value before repairing their stored IDs.
-        selectedIndex = queue.indexOf(draft);
-        if (selectedIndex == -1) return;
-        if (selectedIndex != queue.lastIndexOf(draft)) {
-          if (index == null ||
-              index < 0 ||
-              index >= queue.length ||
-              queue[index] != draft) {
-            return;
-          }
-          selectedIndex = index;
-        }
-      }
+      final selectedIndex = draft == null
+          ? null
+          : _selectedDraftIndex(queue, draft, index);
+      if (selectedIndex == -1) return;
       final attempts = _loadAttempts();
       final uploads = _loadUploads();
-      if (_repairDraftIds(queue, attempts, uploads)) {
+      final repairs = _repairDraftIds(queue, attempts, uploads);
+      if (repairs.isNotEmpty) {
         await _saveRepairedCaches(attempts, uploads);
       }
       final ids = selectedIndex == null
           ? queue.map((draft) => draft.id).toSet()
           : {queue[selectedIndex].id};
-      await _retireDrafts(queue, attempts, uploads, ids);
+      await _retireDrafts(queue, attempts, uploads, ids, repairs: repairs);
     });
+  }
+
+  int _selectedDraftIndex(
+    List<ComposeDraft> queue,
+    ComposeDraft draft,
+    int? index,
+  ) {
+    final scope = _scopeState!;
+    final original = scope.legacySelections[draft];
+    if (original != null && original.generation != scope.repairGeneration) {
+      // A stale legacy card can only delete its own repaired row.
+      if (original.index != index) return -1;
+      final repairedId = scope.repairedIds[original];
+      return queue.indexWhere(
+        (current) =>
+            current.id == repairedId && current.copyWith(id: draft.id) == draft,
+      );
+    }
+
+    final first = queue.indexOf(draft);
+    if (first == queue.lastIndexOf(draft)) return first;
+    if (index == null || index < 0 || index >= queue.length) return -1;
+    return queue[index] == draft ? index : -1;
   }
 
   Set<String> _occupiedIds(
@@ -452,6 +493,7 @@ class OfflineOutboxQueue {
     ...attempts.keys,
     ...uploads.keys,
     ..._scopeState!.reservedIds,
+    for (final original in _scopeState.repairedIds.keys) original.id,
   };
 
   String _allocateDraftId(Set<String> occupied) {
@@ -463,30 +505,38 @@ class OfflineOutboxQueue {
     return id;
   }
 
-  bool _repairDraftIds(
+  Set<String> _ambiguousDraftIds(List<ComposeDraft> queue) {
+    final seen = <String>{};
+    return {
+      for (final draft in queue)
+        if (draft.id.trim().isEmpty || !seen.add(draft.id)) draft.id,
+    };
+  }
+
+  Map<_LegacySlot, String> _repairDraftIds(
     List<ComposeDraft> queue,
     Map<String, int> attempts,
     Map<String, List<_UploadedMedia?>> uploads,
   ) {
-    final seen = <String>{};
-    final ambiguousIds = {
-      for (final draft in queue)
-        if (draft.id.trim().isEmpty || !seen.add(draft.id)) draft.id,
-    };
-    if (ambiguousIds.isEmpty) return false;
+    final ambiguousIds = _ambiguousDraftIds(queue);
+    if (ambiguousIds.isEmpty) return {};
 
     final occupied = _occupiedIds(queue, attempts, uploads);
+    final generation = _scopeState!.repairGeneration;
+    final repairs = <_LegacySlot, String>{};
     for (var i = 0; i < queue.length; i++) {
       final draft = queue[i];
       if (ambiguousIds.contains(draft.id)) {
-        queue[i] = draft.copyWith(id: _allocateDraftId(occupied));
+        final repairedId = _allocateDraftId(occupied);
+        queue[i] = draft.copyWith(id: repairedId);
+        repairs[(generation: generation, index: i, id: draft.id)] = repairedId;
       }
     }
     for (final id in ambiguousIds) {
       attempts.remove(id);
       uploads.remove(id);
     }
-    return true;
+    return repairs;
   }
 
   Future<void> _saveRepairedCaches(
@@ -499,9 +549,17 @@ class OfflineOutboxQueue {
     await _saveUploads(uploads);
   }
 
-  Future<void> _saveQueue(List<ComposeDraft> queue) async {
+  Future<void> _saveQueue(
+    List<ComposeDraft> queue, {
+    Map<_LegacySlot, String> repairs = const {},
+  }) async {
     final raw = jsonEncode(queue.map((d) => d.toJson()).toList());
     await _localStore.setString(_outboxKey, raw);
+    if (repairs.isNotEmpty) {
+      final scope = _scopeState!;
+      scope.repairedIds.addAll(repairs);
+      scope.repairGeneration++;
+    }
   }
 
   /// Resolves the issue coordinates for an outbox draft: explicit draft lock
