@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_lens/core/config/app_config_provider.dart';
+import 'package:local_lens/core/network/api_exceptions.dart';
 import 'package:local_lens/core/storage/local_store.dart';
 import 'package:local_lens/features/auth/domain/session.dart';
 import 'package:local_lens/features/auth/presentation/auth_providers.dart';
@@ -357,6 +358,103 @@ void main() {
       mediaService.uploadCalls[0].url,
       mediaService.uploadCalls[1].url,
     ]);
+  });
+
+  for (final status in [401, 429]) {
+    for (final duringUpload in [true, false]) {
+      final step = duringUpload ? 'upload' : 'issue creation';
+      test('flush pauses the batch when $step returns $status', () async {
+        final store = MemoryLocalStore();
+        final repository = TrackingFeedRepository();
+        final mediaService = FakeMediaService();
+        final outbox = buildContainer(store, repository, mediaService)
+            .read(offlineOutboxProvider);
+        const report = ComposeDraft(
+          id: 'paused',
+          title: 'Paused report',
+          description: 'Report details',
+          media: [
+            CapturedMedia(bytesBase64: 'aGVsbG8='),
+            CapturedMedia(bytesBase64: 'd29ybGQ='),
+          ],
+        );
+        const later = ComposeDraft(id: 'later', title: 'Later report');
+        await outbox.enqueue(report);
+        await outbox.enqueue(later);
+        await store.writeOutboxState('attempts', {report.id: 4});
+
+        if (duringUpload) {
+          mediaService.onUpload = () async {
+            if (mediaService.uploadCalls.length == 2) {
+              throw MediaUploadException(statusCode: status, message: 'Wait');
+            }
+          };
+        } else {
+          repository.beforeCreateResult = () async {
+            if (repository.createIssueCalls.last.title == report.title) {
+              throw ApiServerException(
+                statusCode: status,
+                code: 'wait',
+                message: 'Wait',
+              );
+            }
+          };
+        }
+
+        expect(await outbox.flush(), 0);
+        expect(outbox.getPendingQueue(), [report, later]);
+        expect(store.readOutboxState('attempts'), {report.id: 4});
+        expect(mediaService.deleteCalls, isEmpty);
+        expect(mediaService.uploadCalls, hasLength(2));
+        expect(repository.createIssueCalls, hasLength(duringUpload ? 0 : 1));
+
+        mediaService.onUpload = null;
+        repository.beforeCreateResult = null;
+        final restored = buildContainer(store, repository, mediaService)
+            .read(offlineOutboxProvider);
+        expect(await restored.flush(), 2);
+        expect(restored.getPendingQueue(), isEmpty);
+        expect(mediaService.uploadCalls, hasLength(duringUpload ? 3 : 2));
+        final published = repository.createIssueCalls.reversed.skip(1).first;
+        expect(published.title, report.title);
+        expect(published.description, report.description);
+        expect(published.mediaUrls, [
+          mediaService.uploadCalls.first.url,
+          mediaService.uploadCalls.last.url,
+        ]);
+        expect(repository.createIssueCalls.last.title, later.title);
+      });
+    }
+  }
+
+  test('flush drops a report with a permanently invalid photo', () async {
+    final store = MemoryLocalStore();
+    final repository = TrackingFeedRepository();
+    final mediaService = FakeMediaService();
+    mediaService.onUpload = () async {
+      if (mediaService.uploadCalls.length == 2) {
+        throw const MediaUploadException(
+          statusCode: 400,
+          code: 'invalid_image',
+          message: 'Invalid image',
+        );
+      }
+    };
+    final outbox = buildContainer(store, repository, mediaService)
+        .read(offlineOutboxProvider);
+    await outbox.enqueue(const ComposeDraft(
+      id: 'invalid',
+      title: 'Invalid photo report',
+      media: [
+        CapturedMedia(bytesBase64: 'aGVsbG8='),
+        CapturedMedia(bytesBase64: 'd29ybGQ='),
+      ],
+    ));
+
+    expect(await outbox.flush(), 0);
+    expect(outbox.getPendingQueue(), isEmpty);
+    expect(mediaService.deleteCalls, ['media_1']);
+    expect(repository.createIssueCalls, isEmpty);
   });
 
   test(

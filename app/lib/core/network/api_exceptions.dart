@@ -1,5 +1,9 @@
 import 'package:dio/dio.dart';
 
+/// Submission can resume after signing in again or waiting for throttling.
+bool isSubmissionPauseStatus(int statusCode) =>
+    statusCode == 401 || statusCode == 429;
+
 sealed class ApiException implements Exception {
   ApiException(this.message);
 
