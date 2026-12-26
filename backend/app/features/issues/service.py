@@ -562,6 +562,9 @@ async def vote_quorum(
             "Issue is not pending quorum verification", status_code=400, code="invalid_status"
         )
 
+    if issue.quorum_expires_at is not None and _utc_now() >= issue.quorum_expires_at:
+        raise AppError("Quorum voting has expired", status_code=400, code="quorum_expired")
+
     # Proximity check
     dist_km = haversine_km(latitude, longitude, issue.latitude, issue.longitude)
     if dist_km > 5.0:
@@ -625,7 +628,7 @@ async def check_quorum_expiration(
         raise AppError("Issue not found", status_code=404, code="not_found")
 
     if issue.status == "pending_quorum" and issue.quorum_expires_at:
-        if _utc_now() > issue.quorum_expires_at and issue.confirmations_count < 3:
+        if _utc_now() >= issue.quorum_expires_at and issue.confirmations_count < 3:
             issue.status = "disputed"
             await session.commit()
             issue = await _reloaded_issue(session, issue_id, viewer)

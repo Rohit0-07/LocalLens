@@ -1,10 +1,12 @@
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import pytest
 import pytest_asyncio
-from app.features.issues.models import Issue
+from app.features.issues import service
+from app.features.issues.models import Issue, QuorumVote, Win
 from fastapi import FastAPI
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 
 @pytest_asyncio.fixture
@@ -25,8 +27,14 @@ async def admin_headers(client: httpx.AsyncClient, app: FastAPI) -> dict[str, st
     return {"Authorization": f"Bearer {token}"}
 
 
+@pytest.mark.parametrize("seconds_from_deadline", [-1, 0, 1], ids=["before", "at", "after"])
 async def test_quorum_resolution_confirmation_threshold(
-    client: httpx.AsyncClient, auth_headers: dict[str, str], create_user_headers
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    auth_headers: dict[str, str],
+    create_user_headers,
+    monkeypatch: pytest.MonkeyPatch,
+    seconds_from_deadline: int,
 ) -> None:
     # 1. Create issue
     create_res = await client.post(
@@ -79,16 +87,37 @@ async def test_quorum_resolution_confirmation_threshold(
     assert vote2.json()["status"] == "pending_quorum"
     assert vote2.json()["confirmations_count"] == 2
 
+    async with app.state.database.session_factory() as session:
+        issue = await session.get(Issue, issue_id)
+        assert issue is not None
+        assert issue.quorum_expires_at is not None
+        vote_time = issue.quorum_expires_at + timedelta(seconds=seconds_from_deadline)
+    monkeypatch.setattr(service, "_utc_now", lambda: vote_time)
+
     vote3 = await client.post(
         f"/api/v1/issues/{issue_id}/quorum-vote",
         json={"vote": "confirm", "latitude": 19.1136, "longitude": 72.8697},
         headers=u3_headers,
     )
-    assert vote3.status_code == 200
-    res_data = vote3.json()
-    assert res_data["status"] == "resolved"
-    assert res_data["confirmations_count"] == 3
-    assert res_data["resolved_at"] is not None
+    async with app.state.database.session_factory() as session:
+        issue = await session.get(Issue, issue_id)
+        assert issue is not None
+        votes = await session.scalars(select(QuorumVote).where(QuorumVote.issue_id == issue_id))
+        wins = await session.scalars(select(Win).where(Win.issue_id == issue_id))
+
+        if seconds_from_deadline < 0:
+            assert vote3.status_code == 200
+            assert vote3.json()["status"] == "resolved"
+            assert issue.confirmations_count == len(votes.all()) == 3
+            assert issue.resolved_at is not None
+            assert len(wins.all()) == 1
+        else:
+            assert vote3.status_code == 400
+            assert vote3.json()["code"] == "quorum_expired"
+            assert issue.status == "pending_quorum"
+            assert issue.confirmations_count == len(votes.all()) == 2
+            assert issue.resolved_at is None
+            assert wins.first() is None
 
 
 async def test_quorum_resolution_dispute_fallback(
