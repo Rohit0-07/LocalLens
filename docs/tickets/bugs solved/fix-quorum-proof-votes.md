@@ -1,6 +1,6 @@
 # fix-quorum-proof-votes: Isolate votes from replaced resolution proof
 
-Status: Ready for review
+Status: Done (merged in PR #5)
 
 ## Summary
 
@@ -38,5 +38,5 @@ votes, or Wins. Repeat with stale counters and persisted vote rows.
 Both regression cases failed before the fix and now pass. The affected backend
 integration suites passed 146 tests. Ruff and mypy passed.
 
-See [Bug 09 in the review](review-bugs-2026-12-22.md#09--replacement-resolution-proof-inherits-votes-from-disputed-proof)
-and the [database review](database-review-2026-12-23.md#3-make-resolution-a-single-transaction).
+See [Bug 09 in the review](../review-bugs-2026-12-22.md#09--replacement-resolution-proof-inherits-votes-from-disputed-proof)
+and the [database review](../database-review-2026-12-23.md#3-make-resolution-a-single-transaction).
