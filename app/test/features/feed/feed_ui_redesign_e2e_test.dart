@@ -404,13 +404,18 @@ void main() {
       await tester.pumpAndSettle();
 
       final homeBrand = find.byKey(const Key('feedTitleTap'));
-      expect(
+      final brandIcon = tester.widget<Image>(
         find.descendant(of: homeBrand, matching: find.byType(Image)),
-        findsOneWidget,
       );
-      expect(
+      expect(brandIcon.width, 40);
+      final wordmark = tester.widget<Text>(
         find.descendant(of: homeBrand, matching: find.text('LocalLens')),
-        findsOneWidget,
+      );
+      final spans = (wordmark.textSpan! as TextSpan).children!
+          .whereType<TextSpan>();
+      expect(
+        spans.singleWhere((span) => span.text == 'Lens').style?.color,
+        const Color(0xFF0369A1),
       );
 
       // One card of every type is present.

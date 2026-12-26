@@ -7,23 +7,23 @@ import 'package:flutter/material.dart';
 /// loud multi-color gradients for enhanced readability and trust.
 abstract final class AppColors {
   // ── Brand ──────────────────────────────────────────────────────────────
-  /// Material 3 seed. Authoritative civic Indigo.
-  static const seed = Color(0xFF4F46E5);
-
   /// Primary brand color (buttons, links, active highlights).
-  static const brand = Color(0xFF4F46E5);
+  static const brand = Color(0xFF0369A1);
+
+  /// Material 3 seed, sampled from the Lens wordmark.
+  static const seed = brand;
 
   /// Darker brand tone for elevated contrast.
-  static const brandDeep = Color(0xFF3730A3);
+  static const brandDeep = Color(0xFF0F2A3D);
 
   /// Soft brand tonal tint for chips and active surface containers.
-  static const brandLight = Color(0xFFEEF2FF);
+  static const brandLight = Color(0xFFE5F3FA);
+
+  /// High-contrast tint for brand text and controls on dark surfaces.
+  static const brandDarkMode = Color(0xFF7DD3FC);
 
   /// Backward-compatible solid brand list (replaces multi-color AI rainbow gradient).
-  static const brandGradient = [
-    Color(0xFF4F46E5),
-    Color(0xFF4F46E5),
-  ];
+  static const brandGradient = [brand, brand];
 
   /// Verified / Official civic blue.
   static const verified = Color(0xFF0284C7);
@@ -125,10 +125,7 @@ abstract final class AppColors {
   static Color pinColorFor(String category) => categoryColorFor(category);
 
   /// Backward-compatible dock accent color list.
-  static const dockGradient = [
-    Color(0xFF4F46E5),
-    Color(0xFF4F46E5),
-  ];
+  static const dockGradient = brandGradient;
 }
 
 /// Convenience for building the brand color list reliably.

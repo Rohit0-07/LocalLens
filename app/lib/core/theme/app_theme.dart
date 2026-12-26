@@ -12,6 +12,8 @@ ThemeData buildAppTheme(Brightness brightness) {
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.seed,
     brightness: brightness,
+    primary: isDark ? AppColors.brandDarkMode : AppColors.brand,
+    onPrimary: isDark ? AppColors.brandDeep : Colors.white,
   );
 
   final base = ThemeData(
@@ -88,39 +90,39 @@ ThemeData buildAppTheme(Brightness brightness) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: AppColors.brand, width: 1.6),
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),
-        backgroundColor: AppColors.brand,
-        foregroundColor: Colors.white,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: textTheme.labelLarge?.copyWith(
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: scheme.onPrimary,
         ),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         minimumSize: const Size(64, 48),
-        backgroundColor: AppColors.brand,
-        foregroundColor: Colors.white,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: textTheme.labelLarge?.copyWith(
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: scheme.onPrimary,
         ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 48),
-        foregroundColor: AppColors.brand,
+        foregroundColor: scheme.primary,
         side: BorderSide(
           color: isDark ? AppColors.darkBorder : scheme.outline,
         ),
@@ -130,7 +132,7 @@ ThemeData buildAppTheme(Brightness brightness) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.brand,
+        foregroundColor: scheme.primary,
         textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
     ),
@@ -158,7 +160,7 @@ ThemeData buildAppTheme(Brightness brightness) {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: AppColors.brand),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
     listTileTheme: ListTileThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
