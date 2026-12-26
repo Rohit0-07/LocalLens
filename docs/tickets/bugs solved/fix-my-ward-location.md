@@ -1,6 +1,6 @@
 # fix-my-ward-location: Wait for device location before loading My Ward
 
-Status: Ready for review
+Status: Done (merged in PR #8)
 
 ## Summary
 
@@ -24,8 +24,8 @@ continue to load without GPS, including on refresh.
 cd app && flutter test --no-pub test/features/feed test/features/reels
 ```
 
-See [Bug 10](review-bugs-2026-12-22.md#10--my-ward-can-show-the-fallback-location-while-gps-is-loading)
-and [AND-14](android-device-bug-backlog.md).
+See [Bug 10](../review-bugs-2026-12-22.md#10--my-ward-can-show-the-fallback-location-while-gps-is-loading)
+and [AND-14](../android-device-bug-backlog.md).
 
 The feed and Reels suites passed 80 tests, including refresh during delayed
 GPS, pagination blocked during refresh, and fallback after a denied lookup.
