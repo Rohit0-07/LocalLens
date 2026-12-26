@@ -95,15 +95,15 @@ void main() {
         expect(find.byKey(const Key('createSheetReportIssue')), findsNothing);
       }
 
-      await swipe(createButton, -150, RoutePaths.feed);
-      await swipe(find.byKey(const Key('feedTitleTap')), 150, RoutePaths.map);
-      await swipe(find.byType(FlutterMap), 150, RoutePaths.map);
-      await swipe(createButton, 150, RoutePaths.reels);
-      await swipe(createButton, 150, RoutePaths.profile);
-      await swipe(createButton, 150, RoutePaths.profile);
+      await swipe(createButton, 150, RoutePaths.feed);
+      await swipe(find.byKey(const Key('feedTitleTap')), -150, RoutePaths.map);
+      await swipe(find.byType(FlutterMap), -150, RoutePaths.map);
       await swipe(createButton, -150, RoutePaths.reels);
-      await swipe(createButton, -150, RoutePaths.map);
-      await swipe(createButton, -150, RoutePaths.feed);
+      await swipe(createButton, -150, RoutePaths.profile);
+      await swipe(createButton, -150, RoutePaths.profile);
+      await swipe(createButton, 150, RoutePaths.reels);
+      await swipe(createButton, 150, RoutePaths.map);
+      await swipe(createButton, 150, RoutePaths.feed);
 
       await tester.tap(createButton);
       await tester.pump();

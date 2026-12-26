@@ -25,9 +25,11 @@ endif
 ifeq ($(IS_WINDOWS),1)
 # cmd.exe: no quotes around the echo payload (it would print them literally).
 HELP_ECHO = @echo $(1)
+NULL_DEVICE := NUL
 else
 # POSIX sh: quote so multiple words are preserved as one argument.
 HELP_ECHO = @echo "$(1)"
+NULL_DEVICE := /dev/null
 endif
 
 help:
@@ -62,8 +64,16 @@ setup:
 backend:
 	cd $(BACKEND_DIR) && $(PY) run alembic upgrade head && $(PY) run uvicorn app.main:app --reload
 
+ifneq ($(filter app,$(MAKECMDGOALS)),)
+USB_ANDROID_STATE := $(shell "$(ADB)" -d get-state 2>$(NULL_DEVICE))
+endif
+
+ifeq ($(USB_ANDROID_STATE),device)
+app: frontend
+else
 app:
 	cd $(APP_DIR) && flutter run
+endif
 
 android-usb:
 	"$(ADB)" -d reverse tcp:8000 tcp:8000

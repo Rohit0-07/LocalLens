@@ -293,7 +293,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
 
     final shell = widget.navigationShell;
     final nextIndex =
-        shell.currentIndex + (_horizontalDragDistance.isNegative ? -1 : 1);
+        shell.currentIndex + (_horizontalDragDistance.isNegative ? 1 : -1);
     if (nextIndex >= 0 && nextIndex < shell.route.branches.length) {
       shell.goBranch(nextIndex);
     }
