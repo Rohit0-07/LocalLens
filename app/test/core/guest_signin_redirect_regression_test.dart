@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_lens/core/router/app_router.dart';
 import 'package:local_lens/features/auth/domain/session.dart';
 import 'package:local_lens/features/auth/presentation/auth_providers.dart';
+import 'package:local_lens/features/auth/presentation/screens/sign_in_screen.dart';
 import 'package:local_lens/features/gamification/domain/gamification_models.dart';
 import 'package:local_lens/features/gamification/presentation/gamification_providers.dart';
 
@@ -70,7 +71,7 @@ void main() {
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
 
-      expect(find.text('LocalLens'), findsOneWidget);
+      expect(find.byType(SignInScreen), findsOneWidget);
       expect(find.text('Sign in required'), findsNothing);
     },
   );

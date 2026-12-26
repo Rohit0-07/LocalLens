@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/feedback/error_copy.dart';
 import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/router/route_paths.dart';
+import '../../../../shared/widgets/locallens_logo.dart';
 import '../auth_providers.dart';
 import 'otp_screen.dart';
 
@@ -141,19 +142,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 32),
-              Icon(
-                Icons.location_on_outlined,
-                size: 64,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'LocalLens',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
+              const Center(child: LocalLensLogo(width: 270)),
               const SizedBox(height: 8),
               Text(
                 context.tr('sign_in_tagline'),
