@@ -7,8 +7,9 @@ are feature-first: `backend/app/features/<name>/` mirrors `app/lib/features/<nam
 ## 1. Start of every task
 
 1. Read [`docs/CODEBASE_MAP.md`](docs/CODEBASE_MAP.md) — the one-page map of request
-   flows, features (F-01…F-14), and tests. Then open **only** the files it or the
-   ticket points to.
+   flows, features (F-01…F-14), and tests. Use `graphify-out/` in the repository
+   root for codebase lookups, then open only the files relevant to the ticket.
+   Build or refresh the local graph with `graphify update .` from the root.
 2. Setup/quickstart: [`README.md`](README.md). Per-area details: `backend/README.md`,
    `app/README.md`. Design docs: `LocalLens_App_Info.md`,
    `LocalLens_Feature_Checklist.md`; known issues: `bugs_remain.md`.
@@ -38,7 +39,8 @@ diagnosing-bugs, handoff, investigate, qa, review, health, …).
 
 ## 4. Ticket workflow
 
-One ticket per task. The ticket is the contract.
+One ticket per task. The same agent plans, implements, verifies, and reviews
+each ticket. Delegate only when the owner requests it.
 
 1. **Ticket first.** Every non-trivial change gets a ticket at
    `docs/tickets/<short-id>.md` created from `docs/tickets/_TEMPLATE.md` (use
@@ -46,36 +48,20 @@ One ticket per task. The ticket is the contract.
 2. **Read the contract.** The ticket's "Files to touch" bounds the diff; its
    "Verify command" defines done. If either looks wrong or incomplete, fix the
    ticket before coding.
-3. **Get technical lead review.** The technical lead subagent
-   (`gpt-6.3-astra`, high) reads the ticket and reviews the 2–4 line plan,
-   file scope and verification command before implementation. The lead can
-   approve routine plans or request revisions.
+3. **Plan the change.** Check the plan, file scope, and verification command
+   against the ticket before implementation.
 4. **Get owner approval for critical or larger decisions.** Bring the owner the
    specific decision and its impact before making changes to access policy,
-   shared data, architecture or deployment. The lead can assess the plan
-   while the owner decides. Record the owner's decision in the ticket.
-5. **Implement.** Use `gpt-6.2-sol` at high reasoning. Keep the smallest diff
-   that satisfies the approved ticket.
-6. **Verify independently.** A separate testing subagent (`gpt-6.2-sol`, medium)
-   runs the ticket's Verify command, checks the regression and reports failures
-   or gaps. The implementer fixes in-scope failures and the tester checks again.
-7. **Get technical lead sign-off.** The technical lead reviews the changes and
-   the independent test report. It resolves routine technical decisions and
-   approves advancing, or requests revisions and a retest. Critical or larger
-   decisions still require owner approval.
-8. **Report and advance.** List changed files, test results and deviations.
+   shared data, architecture or deployment. Record the owner's decision in
+   the ticket.
+5. **Implement.** Keep the smallest diff that satisfies the ticket.
+6. **Verify and review.** Run the ticket's Verify command, check the regression,
+   and review the diff. Fix in-scope failures and rerun the affected checks.
+   Run `graphify update .` after code changes.
+7. **Report and advance.** List changed files, test results and deviations.
    Mark the ticket Status: Done when landed. Move completed bug tickets to
    [bugs solved](docs/tickets/bugs%20solved/) and update their relative links.
    Then start the next authorized ticket. Work on one bug ticket at a time.
-
-**Reasoning budget.** Start from the default efforts above. At 30% remaining
-tokens or less, lower the effort by one level for new subagent runs. At 7%
-or less, lower it by a second level. The technical lead and implementer go
-from high to medium to low. The tester goes from medium to low and stays
-there. Keep the same models, and let active runs finish at their original
-efforts. Use the visible remaining percentage or the owner's report. Use
-the defaults when no percentage is available. Tell the owner when a change
-in effort first applies to a new run. Name the roles and their new efforts.
 
 ## 5. Golden rules
 
