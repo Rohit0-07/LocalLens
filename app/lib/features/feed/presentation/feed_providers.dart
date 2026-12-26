@@ -68,16 +68,10 @@ final feedScopeProvider = StateProvider<FeedScope>((ref) => FeedScope.allWards);
 
 final feedFilterProvider = StateProvider<String>((ref) => 'all');
 
-/// Resolves the coordinates to query the feed with, awaiting the device
-/// location while falling back to the default reference point. Awaiting the
-/// future (rather than reading the async value) guarantees a single fetch:
-/// the notifier stays loading until coordinates resolve, so no
-/// rebuild-and-refetch loop is triggered when the provider completes.
+/// Waits for the shared location lookup before paging the scoped feed.
 Future<({double lat, double lng})> _feedCoords(Ref ref) async {
   try {
-    final coords = ref.read(feedCoordinatesProvider).valueOrNull;
-    if (coords != null) return coords;
-    return (lat: defaultLatitude, lng: defaultLongitude);
+    return await ref.read(feedCoordinatesProvider.future);
   } catch (_) {
     return (lat: defaultLatitude, lng: defaultLongitude);
   }
@@ -126,33 +120,32 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
   }
 
   Future<void> refresh() async {
-    ref.invalidate(feedCoordinatesProvider);
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(build);
+    if (ref.read(feedScopeProvider) == FeedScope.myWard) {
+      ref.invalidate(feedCoordinatesProvider);
+    }
+    ref.invalidateSelf();
+    await AsyncValue.guard(() => future);
   }
 
   Future<void> loadMore() async {
-    final current = state.value;
-    if (current == null || current.isEmpty) return;
+    final currentState = state;
+    final current = currentState.asData?.value;
+    if (currentState.isLoading || current == null || current.isEmpty) return;
     final last = current.last;
     final cursor = last.cursor;
     if (cursor == null) return;
     final repository = ref.read(feedRepositoryProvider);
     final filter = ref.read(feedFilterProvider);
     final scope = ref.read(feedScopeProvider);
-    List<FeedItem> next;
-    if (scope == FeedScope.myWard) {
-      final coords = await _feedCoords(ref);
-      next = await repository.fetchMultiTypeFeed(
-        latitude: coords.lat,
-        longitude: coords.lng,
-        type: filter,
-        cursor: cursor,
-      );
-    } else {
-      next = await repository.fetchMultiTypeFeed(type: filter, cursor: cursor);
-    }
-    if (next.isEmpty) return;
+    final coords = scope == FeedScope.myWard ? await _feedCoords(ref) : null;
+    if (!identical(state, currentState)) return;
+    final next = await repository.fetchMultiTypeFeed(
+      latitude: coords?.lat,
+      longitude: coords?.lng,
+      type: filter,
+      cursor: cursor,
+    );
+    if (next.isEmpty || !identical(state, currentState)) return;
     state = AsyncData([...current, ...next]);
   }
 
