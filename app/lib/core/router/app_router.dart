@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -282,7 +283,21 @@ class _AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<_AppShell> {
+  static const _tabSwipeDistance = 56.0;
+
   bool _guestBannerDismissed = false;
+  double _horizontalDragDistance = 0;
+
+  void _finishTabSwipe() {
+    if (_horizontalDragDistance.abs() < _tabSwipeDistance) return;
+
+    final shell = widget.navigationShell;
+    final nextIndex =
+        shell.currentIndex + (_horizontalDragDistance.isNegative ? -1 : 1);
+    if (nextIndex >= 0 && nextIndex < shell.route.branches.length) {
+      shell.goBranch(nextIndex);
+    }
+  }
 
   Future<void> _openCreateSheet(BuildContext context) async {
     final session = ref.read(sessionProvider);
@@ -356,7 +371,7 @@ class _AppShellState extends ConsumerState<_AppShell> {
     final session = ref.watch(sessionProvider);
     final isGuest = session == null || session.isGuest;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       body: Stack(
         children: [
           widget.navigationShell,
@@ -380,6 +395,19 @@ class _AppShellState extends ConsumerState<_AppShell> {
         ),
         onCreate: () => _openCreateSheet(context),
       ),
+    );
+
+    // Interactive children such as the map can claim their own drags first.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      excludeFromSemantics: true,
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: (_) => _horizontalDragDistance = 0,
+      onHorizontalDragUpdate: (details) {
+        _horizontalDragDistance += details.primaryDelta ?? 0;
+      },
+      onHorizontalDragEnd: (_) => _finishTabSwipe(),
+      child: scaffold,
     );
   }
 }
