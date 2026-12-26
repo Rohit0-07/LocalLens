@@ -534,10 +534,29 @@ async def submit_resolution(
     issue = await session.get(Issue, issue_id)
     if issue is None:
         raise AppError("Issue not found", status_code=404, code="not_found")
-    issue.resolution_proof = proof_url
-    issue.resolution_notes = notes
-    issue.status = "pending_quorum"
-    issue.quorum_expires_at = _utc_now() + timedelta(days=7)
+
+    # Keep the vote check and proof replacement in one database operation.
+    has_votes = select(QuorumVote.id).where(QuorumVote.issue_id == issue_id).exists()
+    updated_issue_id = await session.scalar(
+        update(Issue)
+        .where(Issue.id == issue_id, Issue.confirmations_count == 0, Issue.disputes_count == 0)
+        .where(~has_votes)
+        .values(
+            resolution_proof=proof_url,
+            resolution_notes=notes,
+            status="pending_quorum",
+            quorum_expires_at=_utc_now() + timedelta(days=7),
+        )
+        .returning(Issue.id)
+        .execution_options(synchronize_session=False)
+    )
+    if updated_issue_id is None:
+        raise AppError(
+            "Resolution proof cannot be replaced after quorum voting starts",
+            status_code=409,
+            code="quorum_voting_started",
+        )
+
     await session.commit()
     return await _reloaded_issue(session, issue_id, viewer)
 
