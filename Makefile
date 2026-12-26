@@ -1,10 +1,11 @@
 # ---- Toolchain ----
 # Override with `make ... PY=python` if `uv` is not on PATH.
 PY   ?= uv
+ADB  ?= $(if $(wildcard .tooling/android-sdk/platform-tools/adb),$(CURDIR)/.tooling/android-sdk/platform-tools/adb,adb)
 APP_DIR := app
 BACKEND_DIR := backend
 
-.PHONY: help setup backend app seed sync-db sync-export check lint test gen format
+.PHONY: help setup backend app frontend seed sync-db sync-export check lint test gen format
 
 # ---- Platform detection ----
 # Recipes run under cmd.exe (or Git-Bash's sh) on Windows and /bin/sh on
@@ -36,6 +37,7 @@ help:
 	$(call HELP_ECHO,  make sync-db      apply the team data snapshot from data_migrations/sync.sql)
 	$(call HELP_ECHO,  make sync-export  write a team data snapshot to data_migrations/sync.sql)
 	$(call HELP_ECHO,  make app          run the Flutter app)
+	$(call HELP_ECHO,  make frontend     run the app on a USB-connected Android phone)
 	$(call HELP_ECHO,  make seed         wipe and reseed the dev database from seed/data)
 	$(call HELP_ECHO,  make gen          freezed/json_serializable codegen)
 	$(call HELP_ECHO,  make format       format both codebases)
@@ -61,6 +63,10 @@ backend:
 
 app:
 	cd $(APP_DIR) && flutter run
+
+frontend:
+	"$(ADB)" -d reverse tcp:8000 tcp:8000
+	cd $(APP_DIR) && flutter run -d "$(shell "$(ADB)" -d get-serialno)" --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1
 
 gen:
 	cd $(APP_DIR) && dart run build_runner build
