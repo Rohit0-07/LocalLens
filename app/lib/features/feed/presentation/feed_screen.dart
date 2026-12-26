@@ -82,6 +82,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final feedAsync = ref.watch(multiTypeFeedProvider);
     final selectedFilter = ref.watch(feedFilterProvider);
     final selectedScope = ref.watch(feedScopeProvider);
@@ -100,33 +101,62 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Row(
                 children: [
-                  InkWell(
-                    key: const Key('feedTitleTap'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () {
-                      ref.read(multiTypeFeedProvider.notifier).refresh();
-                    },
-                    child: Row(
-                      children: [
-                        Image.asset(
-                          'assets/branding/launcher-icon.png',
-                          width: 28,
-                          height: 28,
-                          cacheWidth: (28 * MediaQuery.devicePixelRatioOf(context))
-                              .round(),
-                          excludeFromSemantics: true,
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: InkWell(
+                        key: const Key('feedTitleTap'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          ref.read(multiTypeFeedProvider.notifier).refresh();
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Image.asset(
+                              'assets/branding/launcher-icon.png',
+                              width: 40,
+                              height: 40,
+                              cacheWidth:
+                                  (40 * MediaQuery.devicePixelRatioOf(context))
+                                      .round(),
+                              excludeFromSemantics: true,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      const TextSpan(text: 'Local'),
+                                      TextSpan(
+                                        text: 'Lens',
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? AppColors.brandDarkMode
+                                              : AppColors.brand,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  semanticsLabel: context.tr('feed_title'),
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    color: isDark
+                                        ? theme.colorScheme.onSurface
+                                        : AppColors.brandDeep,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          context.tr('feed_title'),
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   if (pendingOutboxCount > 0)
                     IconButton(
                       key: const Key('feedOutboxButton'),

@@ -63,6 +63,8 @@ with mock auth **disabled**, so the app boots straight into the live feed.
   in one terminal and `make frontend` in another. The frontend target forwards
   port 8000 over USB and runs Flutter on the phone. If the app has a saved API
   URL override, set it to `http://127.0.0.1:8000/api/v1` or clear it.
+  `make app` uses the same USB launch path when one authorized phone is already
+  connected. Otherwise it uses Flutter's normal device selection.
   After reconnecting the phone, run `make android-usb` to restore forwarding
   for the installed USB build, then tap **Retry** in the feed.
 - **Cloud**: no code change — just `--dart-define=API_BASE_URL=https://api.example.com/api/v1`:
