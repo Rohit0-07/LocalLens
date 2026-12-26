@@ -104,7 +104,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     key: const Key('feedTitleTap'),
                     borderRadius: BorderRadius.circular(8),
                     onTap: () {
-                      ref.invalidate(feedCoordinatesProvider);
                       ref.read(multiTypeFeedProvider.notifier).refresh();
                     },
                     child: Row(
