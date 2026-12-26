@@ -168,13 +168,13 @@ class OfflineOutboxQueue {
       for (final draft in queue) {
         if (!isActive) break;
         if (!_isPending(draft.id)) continue;
-        if (await _flushDraft(
+        final (published, paused) = await _flushDraft(
           draft,
           attempts[draft.id] ?? 0,
           uploads[draft.id],
-        )) {
-          successCount++;
-        }
+        );
+        if (paused) break;
+        if (published) successCount++;
       }
     } finally {
       scope.reservedIds.clear();
@@ -182,20 +182,22 @@ class OfflineOutboxQueue {
     return successCount;
   }
 
-  Future<bool> _flushDraft(
+  Future<(bool published, bool paused)> _flushDraft(
     ComposeDraft draft,
     int previousAttempts,
     List<_UploadedMedia?>? cachedUploads,
   ) async {
     final uploaded = cachedUploads ?? <_UploadedMedia?>[];
     var published = false;
+    var paused = false;
     var attempt = previousAttempts;
     var shouldDrop = attempt >= _maxAttempts;
     if (!shouldDrop) {
       try {
         published = await _publishDraft(draft, uploaded);
       } catch (error) {
-        if (isActive) {
+        paused = isSubmissionPauseError(error);
+        if (!paused && isActive) {
           // Validation errors are permanent. Other errors use the retry budget.
           if (_isValidationError(error)) {
             shouldDrop = true;
@@ -217,7 +219,7 @@ class OfflineOutboxQueue {
       attempt: attempt == previousAttempts ? null : attempt,
       uploaded: cachedUploads != null || uploaded.isNotEmpty ? uploaded : null,
     );
-    return published;
+    return (published, paused);
   }
 
   Future<bool> _publishDraft(
@@ -363,7 +365,9 @@ class OfflineOutboxQueue {
   bool _isValidationError(Object e) {
     if (e is MediaUploadException) return e.isValidationError;
     if (e is ApiServerException) {
-      return e.statusCode >= 400 && e.statusCode < 500;
+      return e.statusCode >= 400 &&
+          e.statusCode < 500 &&
+          !isSubmissionPauseStatus(e.statusCode);
     }
     if (e is FormatException) return true;
     return false;

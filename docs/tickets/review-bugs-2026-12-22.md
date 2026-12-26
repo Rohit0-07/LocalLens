@@ -3,6 +3,7 @@
 Status: Done (review only). All 14 findings remain open.
 
 This status describes the original review. See [bugs solved](bugs%20solved/) for the completed fix tickets.
+See the [Android device feedback backlog](android-device-bug-backlog.md) for the later on-device findings.
 
 ## Summary
 

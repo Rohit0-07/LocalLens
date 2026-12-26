@@ -58,6 +58,11 @@ with mock auth **disabled**, so the app boots straight into the live feed.
 
 - **iOS simulator / macOS / desktop**: use `127.0.0.1:8000` as above.
 - **Android emulator**: the host is `10.0.2.2`, not `127.0.0.1`. `AppConfig` auto-detects this.
+- **Android over USB**: enable USB debugging, connect one phone, and accept the
+  debugging prompt on the phone. From the repository root, run `make backend`
+  in one terminal and `make frontend` in another. The frontend target forwards
+  port 8000 over USB and runs Flutter on the phone. If the app has a saved API
+  URL override, set it to `http://127.0.0.1:8000/api/v1` or clear it.
 - **Cloud**: no code change — just `--dart-define=API_BASE_URL=https://api.example.com/api/v1`:
   ```sh
   flutter run --dart-define=API_BASE_URL=https://api.example.com/api/v1

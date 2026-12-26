@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:local_lens/core/network/api_exceptions.dart';
 import 'package:local_lens/core/services/location_service.dart';
 import 'package:local_lens/core/storage/local_store.dart';
 import 'package:local_lens/features/auth/domain/session.dart';
@@ -206,6 +207,7 @@ class CreateIssueCall {
 
 class TrackingFeedRepository extends FakeFeedRepository {
   final List<CreateIssueCall> createIssueCalls = [];
+  Future<void> Function()? beforeCreateResult;
 
   @override
   Future<Issue> createIssue({
@@ -230,6 +232,7 @@ class TrackingFeedRepository extends FakeFeedRepository {
       isShielded: isShielded,
       mediaUrls: List.of(mediaUrls),
     ));
+    await beforeCreateResult?.call();
     return buildIssue(title: title);
   }
 }
@@ -333,6 +336,98 @@ void main() {
     expect(issue.latitude, 19.11); // draft fallback
     expect(issue.longitude, 72.87); // draft fallback
     expect(issue.mediaUrls, hasLength(1));
+  });
+
+  for (final status in [401, 429]) {
+    for (final duringUpload in [true, false]) {
+      final step = duringUpload ? 'media upload' : 'issue creation';
+      test('submit queues the original report and uploads after $step returns $status', () async {
+        final mediaService = FakeMediaService();
+        final repository = TrackingFeedRepository();
+        final container = buildContainer(
+          mediaService: mediaService,
+          feedRepository: repository,
+        );
+        addTearDown(container.dispose);
+        final controller = container.read(composeControllerProvider.notifier);
+        final draft = buildDraft();
+        final photos = [
+          CapturedMedia(bytesBase64: 'aGVsbG8='),
+          CapturedMedia(bytesBase64: 'd29ybGQ='),
+        ];
+        controller.loadDraft(draft);
+        if (duringUpload) {
+          mediaService.onUpload = () async {
+            if (mediaService.uploadCalls.length == 2) {
+              throw MediaUploadException(statusCode: status, message: 'Wait');
+            }
+          };
+        } else {
+          repository.beforeCreateResult = () async {
+            throw ApiServerException(statusCode: status, code: 'wait', message: 'Wait');
+          };
+        }
+
+        final outbox = container.read(offlineOutboxProvider);
+        expect(await controller.submit(media: photos), isFalse);
+        expect(outbox.isActive, isTrue);
+        final queued = outbox.getPendingQueue().single;
+        expect(queued.id, isNotEmpty);
+        expect(queued, draft.copyWith(id: queued.id, media: photos));
+        expect(mediaService.deleteCalls, isEmpty);
+        expect(mediaService.uploadCalls, hasLength(2));
+        expect(repository.createIssueCalls, hasLength(duringUpload ? 0 : 1));
+
+        mediaService.onUpload = null;
+        repository.beforeCreateResult = null;
+        final sessions = container.read(sessionProvider.notifier);
+        await sessions.signIn(_other);
+        expect(container.read(offlineOutboxProvider).getPendingQueue(), isEmpty);
+        await sessions.signIn(_owner);
+        final restored = container.read(offlineOutboxProvider);
+        expect(await restored.flush(), 1);
+        expect(restored.getPendingQueue(), isEmpty);
+        expect(mediaService.uploadCalls, hasLength(duringUpload ? 3 : 2));
+        final published = repository.createIssueCalls.last;
+        expect(published.title, draft.title);
+        expect(published.description, draft.description);
+        expect(published.mediaUrls, [
+          mediaService.uploadCalls.first.url,
+          mediaService.uploadCalls.last.url,
+        ]);
+      });
+    }
+  }
+
+  test('submit rolls back an upload when the next photo is invalid', () async {
+    const invalid = MediaUploadException(
+      statusCode: 400,
+      code: 'invalid_image',
+      message: 'Invalid image',
+    );
+    final mediaService = FakeMediaService();
+    mediaService.onUpload = () async {
+      if (mediaService.uploadCalls.length == 2) throw invalid;
+    };
+    final repository = TrackingFeedRepository();
+    final container = buildContainer(
+      mediaService: mediaService,
+      feedRepository: repository,
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(composeControllerProvider.notifier);
+    controller.loadDraft(buildDraft());
+
+    await expectLater(
+      controller.submit(media: [
+        CapturedMedia(bytesBase64: 'aGVsbG8='),
+        CapturedMedia(bytesBase64: 'aW52YWxpZA=='),
+      ]),
+      throwsA(same(invalid)),
+    );
+    expect(mediaService.deleteCalls, ['media_1']);
+    expect(repository.createIssueCalls, isEmpty);
+    expect(container.read(offlineOutboxProvider).getPendingQueue(), isEmpty);
   });
 
   test('submit keeps the session that started coordinate resolution', () async {

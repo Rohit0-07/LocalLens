@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../core/network/api_exceptions.dart';
 import '../../auth/presentation/auth_providers.dart';
 
 final mediaServiceProvider = Provider<MediaService>((ref) {
@@ -92,11 +93,20 @@ class MediaUploadException implements Exception {
 
   /// True for permanent client-side validation failures (400 invalid_image,
   /// 413 media_too_large, malformed base64) that will never succeed on retry.
-  bool get isValidationError => statusCode >= 400 && statusCode < 500;
+  bool get isValidationError =>
+      statusCode >= 400 &&
+      statusCode < 500 &&
+      !isSubmissionPauseStatus(statusCode);
 
   @override
   String toString() => 'MediaUploadException($statusCode, $code): $message';
 }
+
+bool isSubmissionPauseError(Object error) => switch (error) {
+  ApiServerException(:final statusCode) ||
+  MediaUploadException(:final statusCode) => isSubmissionPauseStatus(statusCode),
+  _ => false,
+};
 
 class MediaDeleteException implements Exception {
   const MediaDeleteException({

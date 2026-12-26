@@ -217,6 +217,16 @@ class ComposeController extends Notifier<ComposeDraft> {
       );
       directSuccess = true;
     } catch (e) {
+      final queuedDraft = current.copyWith(
+        media: media,
+        latitude: lat,
+        longitude: lng,
+      );
+      if (isSubmissionPauseError(e)) {
+        await saveToOutbox(queuedDraft, uploaded);
+        await _finishSubmission(current, draftStore, outbox);
+        return false;
+      }
       for (var index = 0; index < uploaded.length; index++) {
         final entry = uploaded[index];
         if (entry == null) continue;
@@ -231,7 +241,7 @@ class ComposeController extends Notifier<ComposeDraft> {
         rethrow;
       }
       await saveToOutbox(
-        current.copyWith(media: media, latitude: lat, longitude: lng),
+        queuedDraft,
         outbox.isActive ? const [] : uploaded,
       );
     }
@@ -257,7 +267,9 @@ class ComposeController extends Notifier<ComposeDraft> {
   bool _isValidationError(Object e) {
     if (e is MediaUploadException) return e.isValidationError;
     if (e is ApiServerException) {
-      return e.statusCode >= 400 && e.statusCode < 500;
+      return e.statusCode >= 400 &&
+          e.statusCode < 500 &&
+          !isSubmissionPauseStatus(e.statusCode);
     }
     if (e is FormatException) return true;
     return false;
