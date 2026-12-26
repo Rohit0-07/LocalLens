@@ -42,3 +42,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/locallens-logo.png
+    - assets/branding/launcher-icon.png

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/router/route_paths.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../shared/widgets/locallens_logo.dart';
 import '../../geo/presentation/providers/geo_providers.dart';
 import '../../geo/presentation/widgets/ward_location_chip.dart';
 import '../../compose/presentation/compose_providers.dart';
@@ -108,9 +107,24 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ref.invalidate(feedCoordinatesProvider);
                       ref.read(multiTypeFeedProvider.notifier).refresh();
                     },
-                    child: LocalLensLogo(
-                      width: 132,
-                      semanticLabel: context.tr('feed_title'),
+                    child: Row(
+                      children: [
+                        Image.asset(
+                          'assets/branding/launcher-icon.png',
+                          width: 28,
+                          height: 28,
+                          cacheWidth: (28 * MediaQuery.devicePixelRatioOf(context))
+                              .round(),
+                          excludeFromSemantics: true,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          context.tr('feed_title'),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const Spacer(),

@@ -403,6 +403,16 @@ void main() {
       await tester.pumpWidget(buildTestWidget(feedRepo: repo));
       await tester.pumpAndSettle();
 
+      final homeBrand = find.byKey(const Key('feedTitleTap'));
+      expect(
+        find.descendant(of: homeBrand, matching: find.byType(Image)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: homeBrand, matching: find.text('LocalLens')),
+        findsOneWidget,
+      );
+
       // One card of every type is present.
       expect(find.byKey(const Key('issueCard_101')), findsOneWidget);
       expect(find.byKey(const Key('winCard_202')), findsOneWidget);
