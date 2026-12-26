@@ -1,6 +1,6 @@
 # fix-quorum-vote-deadline: Reject votes when quorum expires
 
-Status: Ready for review
+Status: Done (merged in PR #4)
 
 ## Summary
 
@@ -26,7 +26,7 @@ cd backend && .venv/bin/pytest -q tests/test_quorum_resolution.py
 ## Notes
 
 Keep the existing admin expiration flow and the behavior of legacy issues
-without a deadline. See [Bug 08 in the review](review-bugs-2026-12-22.md#08--a-late-vote-can-award-a-win).
+without a deadline. See [Bug 08 in the review](../review-bugs-2026-12-22.md#08--a-late-vote-can-award-a-win).
 
 ## Verification
 
