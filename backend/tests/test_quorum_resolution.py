@@ -120,8 +120,13 @@ async def test_quorum_resolution_confirmation_threshold(
             assert wins.first() is None
 
 
+@pytest.mark.parametrize("stale_counts", [False, True], ids=["current-counts", "stale-counts"])
 async def test_quorum_resolution_dispute_fallback(
-    client: httpx.AsyncClient, auth_headers: dict[str, str], create_user_headers
+    app: FastAPI,
+    client: httpx.AsyncClient,
+    auth_headers: dict[str, str],
+    create_user_headers,
+    stale_counts: bool,
 ) -> None:
     create_res = await client.post(
         "/api/v1/issues",
@@ -135,11 +140,31 @@ async def test_quorum_resolution_dispute_fallback(
     )
     issue_id = create_res.json()["id"]
 
-    await client.post(
-        f"/api/v1/issues/{issue_id}/resolve",
-        json={"resolution_proof": "https://cdn.locallens.in/proofs/light_fixed.jpg"},
+    resolve_url = f"/api/v1/issues/{issue_id}/resolve"
+    first_proof = await client.post(
+        resolve_url,
+        json={"resolution_proof": "https://cdn.locallens.in/proofs/light_initial.jpg"},
         headers=auth_headers,
     )
+    assert first_proof.status_code == 200
+
+    proof_url = "https://cdn.locallens.in/proofs/light_fixed.jpg"
+    replacement = await client.post(
+        resolve_url,
+        json={"resolution_proof": proof_url, "notes": "Installed replacement fixture"},
+        headers=auth_headers,
+    )
+    assert replacement.status_code == 200
+    assert replacement.json()["resolution_proof"] == proof_url
+
+    for phone in ("+919000000001", "+919000000002"):
+        confirmer_headers = await create_user_headers(phone)
+        confirm = await client.post(
+            f"/api/v1/issues/{issue_id}/quorum-vote",
+            json={"vote": "confirm", "latitude": 19.1137, "longitude": 72.8698},
+            headers=confirmer_headers,
+        )
+        assert confirm.status_code == 200
 
     disputer_headers = await create_user_headers("+919000000099")
     dispute_res = await client.post(
@@ -155,7 +180,40 @@ async def test_quorum_resolution_dispute_fallback(
     assert dispute_res.status_code == 200
     data = dispute_res.json()
     assert data["status"] == "disputed"
+    assert data["confirmations_count"] == 2
     assert data["disputes_count"] == 1
+
+    async with app.state.database.session_factory() as session:
+        issue = await session.get(Issue, issue_id)
+        assert issue is not None
+        original_deadline = issue.quorum_expires_at
+        if stale_counts:
+            issue.confirmations_count = 0
+            issue.disputes_count = 0
+            await session.commit()
+
+    blocked = await client.post(
+        resolve_url,
+        json={"resolution_proof": "https://cdn.locallens.in/proofs/light_retry.jpg"},
+        headers=auth_headers,
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "quorum_voting_started"
+
+    async with app.state.database.session_factory() as session:
+        issue = await session.get(Issue, issue_id)
+        assert issue is not None
+        assert issue.resolution_proof == proof_url
+        assert issue.resolution_notes == "Installed replacement fixture"
+        assert issue.quorum_expires_at == original_deadline
+        assert issue.status == "disputed"
+        assert issue.confirmations_count == (0 if stale_counts else 2)
+        assert issue.disputes_count == (0 if stale_counts else 1)
+        votes = await session.scalars(
+            select(QuorumVote.vote).where(QuorumVote.issue_id == issue_id)
+        )
+        assert sorted(votes.all()) == ["confirm", "confirm", "dispute"]
+        assert await session.scalar(select(Win.id).where(Win.issue_id == issue_id)) is None
 
 
 async def test_quorum_vote_out_of_radius_rejection(
