@@ -7,6 +7,7 @@ import 'package:local_lens/features/feed/domain/feed_repository.dart';
 import 'package:local_lens/features/feed/domain/issue.dart';
 import 'package:local_lens/features/feed/presentation/feed_providers.dart';
 import 'package:local_lens/features/feed/presentation/feed_screen.dart';
+import 'package:local_lens/features/feed/presentation/widgets/issue_card.dart';
 import 'package:local_lens/features/geo/domain/device_location_service.dart';
 import 'package:local_lens/features/geo/presentation/providers/geo_providers.dart';
 
@@ -29,13 +30,25 @@ class _FakeLocation implements DeviceLocationService {
 }
 
 class _FakeFeedRepository implements FeedRepository {
+  int fetchCount = 0;
+
   final List<FeedItem> items = List.generate(
     5,
     (i) => FeedItem(itemType: FeedItemType.issue, issue: _issue(i + 1)),
   );
 
   @override
-  Future<List<FeedItem>> fetchMultiTypeFeed({double? latitude, double? longitude, double radiusKm = 5.0, String type = 'all', String? cursor, int limit = 20}) async => items;
+  Future<List<FeedItem>> fetchMultiTypeFeed({
+    double? latitude,
+    double? longitude,
+    double radiusKm = 5.0,
+    String type = 'all',
+    String? cursor,
+    int limit = 20,
+  }) async {
+    fetchCount++;
+    return items;
+  }
   @override
   Future<List<Issue>> fetchNearby({required double latitude, required double longitude, double radiusKm = 5.0}) async => [];
   @override
@@ -65,57 +78,92 @@ class _FakeFeedRepository implements FeedRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('header is visible initially with logo', (tester) async {
+  Future<_FakeFeedRepository> pumpHome(WidgetTester tester, {bool empty = false}) async {
+    final repository = _FakeFeedRepository();
+    if (empty) repository.items.clear();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+          feedRepositoryProvider.overrideWithValue(repository),
           deviceLocationProvider.overrideWithValue(_FakeLocation()),
         ],
         child: const MaterialApp(home: FeedScreen()),
       ),
     );
     await tester.pumpAndSettle();
+    return repository;
+  }
 
-    expect(find.byKey(const Key('feedHeader')), findsOneWidget);
-    final slide = tester.widget<AnimatedSlide>(find.byKey(const Key('feedHeader')));
-    expect(slide.offset, Offset.zero);
-    expect(find.byKey(const Key('feedTitleTap')), findsOneWidget);
-    expect(find.byKey(const Key('feedAreaLabel')), findsOneWidget);
+  testWidgets('header and first card follow a short drag together', (tester) async {
+    await pumpHome(tester);
+    final title = find.byKey(const Key('feedTitleTap'));
+    final card = find.byType(IssueCard).first;
+    final startTitle = tester.getTopLeft(title).dy;
+    final startCard = tester.getTopLeft(card).dy;
+    final drag = await tester.startGesture(const Offset(300, 420));
+    await drag.moveBy(const Offset(0, -32));
+    await tester.pump();
+    await drag.moveBy(const Offset(0, -24));
+    await tester.pump(const Duration(milliseconds: 16));
+    final cardShift = startCard - tester.getTopLeft(card).dy;
+    final titleShift = startTitle - tester.getTopLeft(title).dy;
+    expect(cardShift, greaterThan(0));
+    expect(titleShift, closeTo(cardShift, 1));
+    await drag.up();
+    await tester.pumpAndSettle();
   });
 
-  testWidgets('on scroll down header hides (only cards visible) and shows on up', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
-          deviceLocationProvider.overrideWithValue(_FakeLocation()),
-        ],
-        child: const MaterialApp(home: FeedScreen()),
-      ),
+  testWidgets('compact header fits a small phone and keeps its actions', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = await pumpHome(tester, empty: true);
+
+    final header = find.byKey(const Key('feedHeader'));
+    expect(tester.getSize(header).height, lessThanOrEqualTo(108));
+    expect(find.byKey(const Key('feedTitleTap')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('feedAreaLabel')), findsOneWidget);
+    expect(find.byKey(const Key('feedNotificationButton')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('feedScopeChip_all')).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.drag(find.byKey(const Key('homeFeedScroll')), const Offset(0, 320));
+    await tester.pumpAndSettle();
+    expect(repository.fetchCount, 2);
+  });
+
+  testWidgets('scrolling the filter row leaves the header in place', (tester) async {
+    await pumpHome(tester);
+    final header = find.byKey(const Key('feedHeader'));
+    final initialPosition = tester.getTopLeft(header);
+    await tester.drag(
+      find.byKey(const Key('feedFilterChip_all')),
+      const Offset(-240, 0),
     );
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(header), initialPosition);
+    expect(find.byKey(const Key('feedFilterChip_local_talk')).hitTestable(), findsOneWidget);
+  });
 
-    AnimatedSlide slide = tester.widget<AnimatedSlide>(find.byKey(const Key('feedHeader')));
-    expect(slide.offset, Offset.zero);
+  testWidgets('header returns on a short reverse drag away from the top', (tester) async {
+    await pumpHome(tester);
+    final title = find.byKey(const Key('feedTitleTap')).hitTestable();
+    final scroll = find.byKey(const Key('homeFeedScroll'));
+    expect(title, findsOneWidget);
 
-    // Scroll down (reverse) — header should slide out, only cards remain
-    await tester.drag(find.byType(ListView), const Offset(0, -300));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 550));
+    await tester.drag(scroll, const Offset(0, -320));
     await tester.pumpAndSettle();
+    expect(title, findsNothing);
 
-    slide = tester.widget<AnimatedSlide>(find.byKey(const Key('feedHeader')));
-    expect(slide.offset, const Offset(0, -1.0));
-
-    // Scroll up (forward) — header snaps back
-    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    final drag = await tester.startGesture(tester.getCenter(scroll));
+    await drag.moveBy(const Offset(0, 44));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 550));
+    final card = find.byKey(const Key('issueCard_2'));
+    final position = tester.getTopLeft(card);
+    await drag.up();
     await tester.pumpAndSettle();
-
-    slide = tester.widget<AnimatedSlide>(find.byKey(const Key('feedHeader')));
-    expect(slide.offset, Offset.zero);
-    expect(find.byKey(const Key('feedTitleTap')), findsOneWidget);
+    expect(title, findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(const Key('feedHeader'))).dy, 0);
+    expect(tester.getTopLeft(card), position);
   });
 }
