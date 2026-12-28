@@ -56,10 +56,6 @@ async def get_multi_type_feed(
 
     parsed_cursor = _parse_cursor(cursor)
     cursor_dt, cursor_id, cursor_priority = parsed_cursor or (None, None, 0)
-    # Fetch a superset per type so cursor pages advance past earlier per-type
-    # windows instead of silently dropping items on later pages.
-    per_type_limit = max(limit * 5, 40)
-
     items: list[dict[str, Any]] = []
 
     # 1. Fetch Issues if type in ("all", "issue")
@@ -70,7 +66,7 @@ async def get_multi_type_feed(
             longitude=longitude,
             radius_km=radius_km,
             status_filter=None,
-            limit=per_type_limit,
+            limit=max(limit * 5, 40),
             offset=0,
             created_before=cursor_dt,
             created_before_id=cursor_id,
@@ -99,7 +95,7 @@ async def get_multi_type_feed(
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
-            limit=per_type_limit,
+            limit=limit,
             offset=0,
             created_before=cursor_dt,
             created_before_id=cursor_id,
@@ -118,7 +114,7 @@ async def get_multi_type_feed(
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
-            limit=per_type_limit,
+            limit=limit,
             offset=0,
             created_before=cursor_dt,
             created_before_id=cursor_id,
@@ -137,7 +133,7 @@ async def get_multi_type_feed(
             latitude=latitude,
             longitude=longitude,
             radius_km=radius_km,
-            limit=per_type_limit,
+            limit=limit,
             offset=0,
             created_before=cursor_dt,
             created_before_id=cursor_id,

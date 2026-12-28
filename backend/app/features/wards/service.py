@@ -9,7 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.core.exceptions import AppError
 from app.core.ratelimit import SlidingWindowRateLimiter
 from app.features.auth.models import User
-from app.features.issues.geo import haversine_km
+from app.features.issues.geo import haversine_km, within_radius
 from app.features.issues.models import Issue
 from app.features.issues.service import to_issue_out
 from app.features.issues.visibility import public_issue_filter
@@ -27,11 +27,6 @@ from app.features.wards.schemas import (
 )
 
 talk_rate_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=300)
-
-#: Over-fetch multiplier for radius-filtered listings: fetch a bounded
-#: superset, apply the exact haversine check in Python, then slice the page
-#: once (see issues/service.py for the same pattern).
-_GEO_OVERFETCH_FACTOR = 6
 
 PROFANITY_WORDS = {
     "badword",
@@ -378,7 +373,15 @@ async def list_all_talk_posts_near(
     created_before_id: int | None = None,
     include_created_before_id: bool = False,
 ) -> list[LocalTalkPost]:
-    stmt = select(LocalTalkPost)
+    stmt = select(LocalTalkPost).where(
+        or_(
+            LocalTalkPost.latitude.is_(None),
+            LocalTalkPost.longitude.is_(None),
+            within_radius(
+                LocalTalkPost.latitude, LocalTalkPost.longitude, latitude, longitude, radius_km
+            ),
+        )
+    )
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
             matches_id = (
@@ -394,20 +397,12 @@ async def list_all_talk_posts_near(
             )
         else:
             stmt = stmt.where(LocalTalkPost.created_at < created_before)
-    stmt = stmt.order_by(LocalTalkPost.created_at.desc(), LocalTalkPost.id.desc()).limit(
-        (offset + limit) * _GEO_OVERFETCH_FACTOR
+    stmt = (
+        stmt.order_by(LocalTalkPost.created_at.desc(), LocalTalkPost.id.desc())
+        .limit(limit)
+        .offset(offset)
     )
-    res = await session.execute(stmt)
-    posts = list(res.scalars().all())
-
-    filtered: list[LocalTalkPost] = []
-    for p in posts:
-        if p.latitude is not None and p.longitude is not None:
-            if haversine_km(latitude, longitude, p.latitude, p.longitude) <= radius_km:
-                filtered.append(p)
-        else:
-            filtered.append(p)
-    return filtered[offset : offset + limit]
+    return list(await session.scalars(stmt))
 
 
 async def list_notices_near(
@@ -421,7 +416,9 @@ async def list_notices_near(
     created_before_id: int | None = None,
     include_created_before_id: bool = False,
 ) -> list[Notice]:
-    stmt = select(Notice)
+    stmt = select(Notice).where(
+        within_radius(Notice.latitude, Notice.longitude, latitude, longitude, radius_km)
+    )
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
             matches_id = (
@@ -437,17 +434,8 @@ async def list_notices_near(
             )
         else:
             stmt = stmt.where(Notice.created_at < created_before)
-    stmt = stmt.order_by(Notice.created_at.desc(), Notice.id.desc()).limit(
-        (offset + limit) * _GEO_OVERFETCH_FACTOR
-    )
-    res = await session.execute(stmt)
-    notices = list(res.scalars().all())
-
-    filtered: list[Notice] = []
-    for n in notices:
-        if haversine_km(latitude, longitude, n.latitude, n.longitude) <= radius_km:
-            filtered.append(n)
-    return filtered[offset : offset + limit]
+    stmt = stmt.order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit).offset(offset)
+    return list(await session.scalars(stmt))
 
 
 def to_local_talk_post_out(post: LocalTalkPost) -> LocalTalkPostOut:
