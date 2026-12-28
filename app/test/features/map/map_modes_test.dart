@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:local_lens/core/services/location_service.dart';
+import 'package:local_lens/features/civic/data/civic_directory_providers.dart';
 import 'package:local_lens/features/map/data/map_api.dart';
 import 'package:local_lens/features/map/presentation/screens/map_screen.dart';
 import 'package:local_lens/features/ward/data/repositories/ward_repository.dart';
@@ -67,9 +68,12 @@ void main() {
     );
   });
 
-  Widget buildTestableWidget(Widget child) {
+  Widget buildTestableWidget(Widget child, {bool civicAvailable = false}) {
     return ProviderScope(
       overrides: [
+        civicBoundariesProvider.overrideWith(
+          (ref, kind) async => (available: civicAvailable, boundaries: <CivicBoundary>[]),
+        ),
         mapApiProvider.overrideWithValue(mockMapApi),
         wardRepositoryProvider.overrideWithValue(mockWardRepo),
         locationServiceProvider.overrideWithValue(_ImmediateNullLocationService()),
@@ -81,6 +85,20 @@ void main() {
   }
 
   group('Map Screen Simulation Modes (Pins, Heatmap, Ward Map)', () {
+    testWidgets('Shows missing civic boundaries without loading demo wards', (tester) async {
+      await tester.pumpWidget(
+        buildTestableWidget(const MapScreen(), civicAvailable: true),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Ward Map'));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+
+      expect(find.text('Boundary unavailable'), findsOneWidget);
+      expect(find.text('W-45'), findsNothing);
+      verifyNever(() => mockWardRepo.getWards());
+    });
+
     testWidgets('Renders segmented mode pills and switches to Heatmap mode', (tester) async {
       await tester.pumpWidget(buildTestableWidget(const MapScreen()));
       await tester.pump(const Duration(milliseconds: 500));

@@ -10,6 +10,7 @@ import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/router/route_paths.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../civic/data/civic_directory_providers.dart';
 import '../../../ward/domain/ward_summary_out.dart';
 import '../../../ward/presentation/providers/ward_providers.dart';
 import '../controllers/map_controller.dart';
@@ -25,6 +26,7 @@ class MapScreen extends ConsumerStatefulWidget {
 
 class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserver {
   final MapController _mapController = MapController();
+  String _civicWardKind = 'electoral';
 
   // Mumbai / Ward 45 reference centre
   static const LatLng _defaultCenter = LatLng(19.0950, 72.8650);
@@ -140,9 +142,17 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
     final mapState = ref.watch(mapPinsNotifierProvider);
     final mapNotifier = ref.read(mapPinsNotifierProvider.notifier);
     final pins = mapState.filteredPins;
-    final boundariesAsync = ref.watch(wardBoundariesProvider);
-    final wardListAsync = ref.watch(wardListNotifierProvider);
-    final rawWards = wardListAsync.valueOrNull?.items ?? [];
+    final civicLayer = mapState.displayMode == MapDisplayMode.wards
+        ? ref.watch(civicBoundariesProvider(_civicWardKind))
+        : null;
+    final civic = civicLayer?.valueOrNull;
+    final showLegacyWards = civic?.available == false;
+    final boundaries = showLegacyWards
+        ? ref.watch(wardBoundariesProvider).valueOrNull
+        : null;
+    final rawWards = showLegacyWards
+        ? ref.watch(wardListNotifierProvider).valueOrNull?.items ?? []
+        : <WardSummaryOut>[];
     final wards = rawWards.isNotEmpty
         ? rawWards
         : const [
@@ -295,10 +305,23 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
               ],
 
               // ── Ward Map Layer ──────────────────────────────────
-              if (mapState.displayMode == MapDisplayMode.wards) ...[
+              if (civic != null && civic.available)
+                PolygonLayer(polygons: [
+                  for (final boundary in civic.boundaries)
+                    for (final polygon in boundary.polygons)
+                      Polygon(
+                        points: polygon.first,
+                        holePointsList: polygon.skip(1).toList(),
+                        color: AppColors.brand.withValues(alpha: 0.12),
+                        borderColor: AppColors.brand,
+                        borderStrokeWidth: 1,
+                        label: boundary.code,
+                      ),
+                ]),
+              if (showLegacyWards) ...[
                 WardBoundaryLayer(
                   wards: wards,
-                  boundaries: boundariesAsync.valueOrNull ?? const [],
+                  boundaries: boundaries ?? const [],
                 ),
                 MarkerLayer(
                   markers: wards.map((ward) {
@@ -451,6 +474,23 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
                 const SizedBox(height: 8),
 
                 // ── Category Filters (Pins / Heatmap view) ─────────
+                if (mapState.displayMode == MapDisplayMode.wards) ...[
+                  const SizedBox(height: 8),
+                  Center(child: Material(
+                    color: colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    child: SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(value: 'electoral', label: Text(context.tr('civic_electoral'))),
+                        ButtonSegment(value: 'admin', label: Text(context.tr('civic_administrative'))),
+                      ],
+                      selected: {_civicWardKind},
+                      onSelectionChanged: (kind) => setState(() => _civicWardKind = kind.single),
+                    ),
+                  )),
+                  if (civic?.available == true && civic!.boundaries.isEmpty)
+                    Center(child: Chip(label: Text(context.tr('civic_boundary_pending')))),
+                ],
                 if (mapState.displayMode != MapDisplayMode.wards)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,

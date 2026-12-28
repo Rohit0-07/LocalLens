@@ -7,6 +7,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../core/utils/string_formatters.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/skeleton_list.dart';
+import '../../civic/presentation/civic_directory_screens.dart';
 import '../../feed/domain/feed_item.dart';
 import '../../feed/domain/issue.dart';
 import '../../feed/presentation/feed_providers.dart';
@@ -132,6 +133,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       ),
       body: Column(
         children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextButton.icon(
+                key: const Key('searchOfficialsButton'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const OfficialsSearchScreen(),
+                )),
+                icon: const Icon(Icons.badge_outlined),
+                label: Text(context.tr('civic_officials')),
+              ),
+            ),
+          ),
           // ── Active Ward Filter Display ─────────────────────
           if (filters.ward != null)
             Container(

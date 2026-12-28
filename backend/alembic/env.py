@@ -10,6 +10,7 @@ from alembic import context
 from app.core.config import get_settings
 from app.core.database import Base
 from app.features.auth import models as auth_models  # noqa: F401
+from app.features.civic import models as civic_models  # noqa: F401
 from app.features.issues import models as issues_models  # noqa: F401
 
 config = context.config

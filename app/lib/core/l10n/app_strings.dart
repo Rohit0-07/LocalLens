@@ -10,6 +10,57 @@ class AppStrings {
   static const _fallback = 'en';
 
   static const _table = <String, Map<String, String>>{
+    'civic_officials': {
+      'en': 'Officials', 'hi': 'अधिकारी', 'mr': 'अधिकारी', 'ta': 'அதிகாரிகள்', 'te': 'అధికారులు',
+    },
+    'civic_electoral': {
+      'en': 'Electoral', 'hi': 'निर्वाचन', 'mr': 'निवडणूक', 'ta': 'தேர்தல்', 'te': 'ఎన్నికల',
+    },
+    'civic_administrative': {
+      'en': 'Administrative', 'hi': 'प्रशासनिक', 'mr': 'प्रशासकीय', 'ta': 'நிர்வாக', 'te': 'పరిపాలన',
+    },
+    'civic_search_wards': {
+      'en': 'Search wards by name or code', 'hi': 'नाम या कोड से वार्ड खोजें',
+      'mr': 'नाव किंवा कोडनुसार वॉर्ड शोधा', 'ta': 'பெயர் அல்லது குறியீட்டால் வார்டுகளைத் தேடுங்கள்',
+      'te': 'పేరు లేదా కోడ్‌తో వార్డులను వెతకండి',
+    },
+    'civic_no_results': {
+      'en': 'No matches found', 'hi': 'कोई परिणाम नहीं मिला', 'mr': 'जुळणारे निकाल नाहीत',
+      'ta': 'பொருத்தமான முடிவுகள் இல்லை', 'te': 'సరిపోలే ఫలితాలు లేవు',
+    },
+    'civic_boundary_pending': {
+      'en': 'Boundary unavailable', 'hi': 'सीमा उपलब्ध नहीं है', 'mr': 'सीमा उपलब्ध नाही',
+      'ta': 'எல்லை கிடைக்கவில்லை', 'te': 'సరిహద్దు అందుబాటులో లేదు',
+    },
+    'civic_search_officials': {
+      'en': 'Search by name, ward, issue, or department',
+      'hi': 'नाम, वार्ड, समस्या या विभाग से खोजें',
+      'mr': 'नाव, वॉर्ड, समस्या किंवा विभागानुसार शोधा',
+      'ta': 'பெயர், வார்டு, பிரச்சினை அல்லது துறை மூலம் தேடுங்கள்',
+      'te': 'పేరు, వార్డు, సమస్య లేదా విభాగం ద్వారా వెతకండి',
+    },
+    'civic_filter_ward': {
+      'en': 'Ward code (e.g. 45 or K/E)', 'hi': 'वार्ड कोड (जैसे 45 या K/E)',
+      'mr': 'वॉर्ड कोड (उदा. 45 किंवा K/E)', 'ta': 'வார்டு குறியீடு (எ.கா. 45 அல்லது K/E)',
+      'te': 'వార్డు కోడ్ (ఉదా. 45 లేదా K/E)',
+    },
+    'civic_filter_category': {
+      'en': 'Filter by issue category', 'hi': 'समस्या की श्रेणी से फ़िल्टर करें',
+      'mr': 'समस्येच्या प्रकारानुसार गाळा', 'ta': 'பிரச்சினை வகையின்படி வடிகட்டுங்கள்',
+      'te': 'సమస్య వర్గం ఆధారంగా ఫిల్టర్ చేయండి',
+    },
+    'civic_previous_page': {
+      'en': 'Previous page', 'hi': 'पिछला पृष्ठ', 'mr': 'मागील पान',
+      'ta': 'முந்தைய பக்கம்', 'te': 'మునుపటి పేజీ',
+    },
+    'civic_next_page': {
+      'en': 'Next page', 'hi': 'अगला पृष्ठ', 'mr': 'पुढील पान',
+      'ta': 'அடுத்த பக்கம்', 'te': 'తదుపరి పేజీ',
+    },
+    'civic_issue_officials': {
+      'en': 'Relevant civic officials', 'hi': 'संबंधित नगर अधिकारी', 'mr': 'संबंधित महापालिका अधिकारी',
+      'ta': 'தொடர்புடைய மாநகராட்சி அதிகாரிகள்', 'te': 'సంబంధిత నగర అధికారులు',
+    },
     // ---- App shell / navigation ----
     'nav_home': {
       'en': 'Home',

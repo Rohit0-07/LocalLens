@@ -39,7 +39,11 @@ class WardLocationChip extends StatelessWidget {
           label: Text(code.isEmpty ? place : '$place · $code'),
           onPressed: wardSlug == null
               ? null
-              : () => context.push(RoutePaths.wardDetailFor(wardSlug)),
+              : () => context.push(
+                  wardSlug.startsWith('admin:') || wardSlug.startsWith('electoral:')
+                      ? RoutePaths.wards
+                      : RoutePaths.wardDetailFor(wardSlug),
+                ),
         ),
     };
   }

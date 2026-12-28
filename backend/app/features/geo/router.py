@@ -3,10 +3,20 @@ from fastapi import APIRouter, Query, Request
 from app.api.deps import SessionDep
 from app.core.exceptions import AppError
 from app.core.ratelimit import SlidingWindowRateLimiter
+from app.features.civic import service as civic_service
+from app.features.civic.schemas import CivicBoundaryLayerOut, CivicWardKind
 from app.features.geo import service
 from app.features.geo.schemas import MapPinOut, ReverseGeocodeOut, WardBoundaryOut
 
 router = APIRouter(prefix="/geo", tags=["geo"])
+
+
+@router.get("/civic-boundaries", response_model=CivicBoundaryLayerOut)
+async def civic_boundaries_endpoint(
+    request: Request, session: SessionDep, kind: CivicWardKind = "electoral",
+) -> CivicBoundaryLayerOut:
+    _check_rate_limit(request)
+    return await civic_service.list_boundaries(session, kind)
 
 
 def _check_rate_limit(request: Request) -> None:

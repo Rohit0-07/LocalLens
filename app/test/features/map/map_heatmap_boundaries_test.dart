@@ -47,6 +47,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:local_lens/core/services/location_service.dart';
+import 'package:local_lens/features/civic/data/civic_directory_providers.dart';
 import 'package:local_lens/features/map/data/map_api.dart';
 import 'package:local_lens/features/map/presentation/controllers/map_controller.dart';
 import 'package:local_lens/features/map/presentation/screens/map_screen.dart';
@@ -131,6 +132,9 @@ ProviderContainer buildContainer({
 }) {
   final container = ProviderContainer(
     overrides: [
+      civicBoundariesProvider.overrideWith(
+        (ref, kind) async => (available: false, boundaries: <CivicBoundary>[]),
+      ),
       mapApiProvider.overrideWithValue(mapApi),
       wardRepositoryProvider.overrideWithValue(wardRepo),
       locationServiceProvider.overrideWithValue(_ImmediateNullLocationService()),
@@ -439,6 +443,7 @@ void main() {
 
         await tester.tap(find.text('Ward Map'));
         await tester.pump(const Duration(milliseconds: 500));
+        await container.read(wardBoundariesProvider.future);
         await tester.pump();
 
         // Boundary ring per ward, rendered as a PolygonLayer fill — never a

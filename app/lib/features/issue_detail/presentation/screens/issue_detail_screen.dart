@@ -13,6 +13,7 @@ import '../../../../shared/widgets/media_preview_widget.dart';
 import '../../../../shared/widgets/skeleton_list.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../compose/data/media_service.dart';
+import '../../../civic/presentation/civic_directory_screens.dart';
 import '../../../feed/domain/issue.dart';
 import '../../../feed/presentation/feed_providers.dart';
 import '../../../rep_dashboard/presentation/rep_dashboard_providers.dart';
@@ -307,6 +308,8 @@ class IssueDetailScreen extends ConsumerWidget {
                   ],
                 ),
                 const Divider(height: 32),
+
+                IssueOfficialTags(issueId: issueId),
 
                 // Assigned Department Authority
                 AssignedAuthorityCard(

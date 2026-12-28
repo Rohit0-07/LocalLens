@@ -8,6 +8,7 @@ import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/auth/presentation/screens/otp_screen.dart';
 import '../../features/auth/presentation/screens/sign_in_screen.dart';
 import '../../features/auth/presentation/widgets/guest_guard.dart';
+import '../../features/civic/presentation/civic_directory_screens.dart';
 import '../../features/compose/domain/compose_draft.dart';
 import '../../features/compose/presentation/compose_screen.dart';
 import '../../features/compose/presentation/drafts_screen.dart';
@@ -30,7 +31,6 @@ import '../../features/profile/presentation/screens/settings_screen.dart';
 import '../../features/reels/presentation/reels_screen.dart';
 import '../../features/rep_dashboard/presentation/rep_dashboard_screen.dart';
 import '../../features/search/presentation/search_screen.dart';
-import '../../features/ward/presentation/screens/wards_list_screen.dart';
 import '../../features/ward/presentation/ward_detail_screen.dart';
 import '../../features/ward/presentation/widgets/local_talk_compose_sheet.dart';
 import '../l10n/app_strings.dart';
@@ -232,7 +232,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: RoutePaths.wards,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (context, state) => const WardsListScreen(),
+        builder: (context, state) => const CivicWardsScreen(),
       ),
       GoRoute(
         path: RoutePaths.wardDetail,
