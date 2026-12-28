@@ -10,6 +10,39 @@ import 'package:local_lens/features/auth/presentation/screens/sign_in_screen.dar
 import '../../helpers.dart';
 
 void main() {
+  testWidgets(
+    'switching modes reopens the focused Android keyboard with the new type',
+    (tester) async {
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: SignInScreen())),
+      );
+
+      await tester.showKeyboard(find.byType(TextField));
+      expect(
+        tester.testTextInput.setClientArgs?['inputType'],
+        TextInputType.phone.toJson(),
+      );
+
+      for (final (label, type) in [
+        ('Email', TextInputType.emailAddress),
+        ('Phone', TextInputType.phone),
+      ]) {
+        tester.testTextInput.log.clear();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+
+        final clients = tester.testTextInput.log
+            .where((call) => call.method == 'TextInput.setClient');
+        expect(clients, isNotEmpty);
+        final configuration = (clients.last.arguments as List<dynamic>)[1]
+            as Map<String, dynamic>;
+        expect(configuration['inputType'], type.toJson());
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
   testWidgets('shows validation error for an invalid phone', (tester) async {
     final container = ProviderContainer(
       overrides: [

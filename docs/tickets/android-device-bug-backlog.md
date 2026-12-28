@@ -8,7 +8,7 @@ broader UX improvements.
 
 | ID | Priority | Finding | Expected behavior and acceptance check |
 | --- | --- | --- | --- |
-| AND-01 | P1 | Email OTP opens the numeric keyboard | Sign-in opens an email keyboard in Email mode and a phone keypad in Phone mode. Switch both ways with the field focused and check the keyboard on Android. |
+| [AND-01](bugs%20solved/android-email-keyboard.md) | P1 | Email OTP opens the numeric keyboard | Closed after automated verification. Switching modes while focused starts a new keyboard session with the correct type. |
 | AND-02 | P2 | Home scrolling stutters and the header is bulky | Reduce header height and visual weight while keeping its controls accessible. The header should collapse and return smoothly, and the feed should scroll without visible jumps. Check on the physical phone with loaded cards. Related to [Home header hiding](home-hide-on-scroll.md). |
 | AND-03 | P1 | Android Back exits from Map or Reels | Track tab visits locally and restore recent pages and their state. Home → Profile → Map → Reels should backtrack Reels → Map → Profile → Home, with Back exiting only at Home. Verify Back creates no server requests solely to restore navigation history. |
 | AND-04 | P2 | Reels engagement actions are hard to see | Make Like and Comment clearly visible and easy to tap over media. Remove the on-screen reel counter while keeping both actions available. Check contrast and touch targets on light and dark media. |

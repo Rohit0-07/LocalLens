@@ -26,12 +26,18 @@ class SignInScreen extends ConsumerStatefulWidget {
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   AuthMode _mode = AuthMode.phone;
   final _inputController = TextEditingController();
+  final _inputFocusNodes = {
+    for (final mode in AuthMode.values) mode: FocusNode(),
+  };
   String _countryCode = '+91';
   String? _error;
   bool _isSubmitting = false;
 
   @override
   void dispose() {
+    for (final node in _inputFocusNodes.values) {
+      node.dispose();
+    }
     _inputController.dispose();
     super.dispose();
   }
@@ -165,16 +171,22 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ],
                 selected: {_mode},
                 onSelectionChanged: (selection) {
+                  final nextMode = selection.single;
+                  final wasFocused = _inputFocusNodes[_mode]!.hasFocus;
                   setState(() {
-                    _mode = selection.first;
+                    _mode = nextMode;
                     _inputController.clear();
                     _error = null;
                   });
+                  if (wasFocused) _inputFocusNodes[nextMode]!.requestFocus();
                 },
               ),
               const SizedBox(height: 24),
               TextField(
+                // Start a new Android input connection when the keyboard changes.
+                key: ValueKey(_mode),
                 controller: _inputController,
+                focusNode: _inputFocusNodes[_mode],
                 keyboardType:
                     isPhone ? TextInputType.phone : TextInputType.emailAddress,
                 inputFormatters: isPhone
