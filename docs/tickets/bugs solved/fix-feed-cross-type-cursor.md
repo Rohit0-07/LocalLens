@@ -1,6 +1,6 @@
 # fix-feed-cross-type-cursor: Preserve mixed feed items at page boundaries
 
-Status: Ready for review
+Status: Done (merged in PR #11)
 
 ## Summary
 
