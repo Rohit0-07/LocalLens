@@ -30,7 +30,7 @@ class ProfileAvatar extends StatelessWidget {
     if (hasPhoto) {
       return ClipOval(
         child: Image.network(
-          resolveMediaUrl(photoUrl),
+          resolveMediaUrl(context, photoUrl),
           width: size,
           height: size,
           fit: BoxFit.cover,

@@ -3,24 +3,23 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/config/app_config.dart';
+import '../../../core/config/app_config_provider.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../auth/presentation/auth_providers.dart';
 
 final mediaServiceProvider = Provider<MediaService>((ref) {
+  final config = ref.watch(appConfigProvider);
+  final token = ref.watch(sessionProvider)?.accessToken;
   return MediaService(
     dio: Dio(
       BaseOptions(
-        baseUrl: AppConfig.dev.apiBaseUrl,
+        baseUrl: config.apiBaseUrl,
         connectTimeout: const Duration(seconds: 15),
         receiveTimeout: const Duration(seconds: 20),
         headers: {'Accept': 'application/json'},
       ),
     ),
-    accessTokenProvider: () {
-      final session = ref.read(sessionProvider);
-      return session?.accessToken;
-    },
+    accessTokenProvider: () => token,
   );
 });
 

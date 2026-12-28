@@ -363,7 +363,7 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
                         fit: StackFit.expand,
                         children: [
                           Image.network(
-                            resolveMediaUrl(url),
+                            resolveMediaUrl(context, url),
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) =>
                                 const Icon(
@@ -432,7 +432,7 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
 
   Widget _buildResolutionProofPreview(BuildContext context) {
     final proof = widget.issue.resolutionProof!;
-    final resolved = resolveMediaUrl(proof);
+    final resolved = resolveMediaUrl(context, proof);
     final isEmptyUrl = resolved.isEmpty;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -524,34 +524,36 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
   }
 
   void _showMediaDialog(BuildContext context, String url) {
-    final resolved = resolveMediaUrl(url);
     showDialog<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (resolved.isNotEmpty)
-              Image.network(
-                resolved,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) => const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Icon(Icons.broken_image, size: 48),
+      builder: (context) {
+        final resolved = resolveMediaUrl(context, url);
+        return Dialog(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (resolved.isNotEmpty)
+                Image.network(
+                  resolved,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) => const Padding(
+                    padding: EdgeInsets.all(32),
+                    child: Icon(Icons.broken_image, size: 48),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(url),
                 ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(url),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -89,15 +89,14 @@ class MediaPreviewWidget extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// Compiles all input sources into a list of normalized [MediaItem]s.
-  List<MediaItem> _resolveItems() {
+  List<MediaItem> _resolveItems(BuildContext context) {
     final items = <MediaItem>[];
     final seen = <String>{};
 
     void addItem(String? url, {bool isVideo = false, String? label}) {
       if (url == null || url.trim().isEmpty) return;
-      final trimmed = resolveMediaUrl(url);
-      if (seen.contains(trimmed)) return;
-      seen.add(trimmed);
+      final trimmed = url.trim();
+      if (!seen.add(resolveMediaUrl(context, trimmed))) return;
       items.add(MediaItem(
         url: trimmed,
         isVideo: isVideo || MediaItem.isVideoUrl(trimmed),
@@ -156,7 +155,7 @@ class MediaPreviewWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = _resolveItems();
+    final items = _resolveItems(context);
     if (items.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -406,7 +405,7 @@ class _MediaThumbnail extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     Widget imageWidget = Image.network(
-      resolveMediaUrl(item.url),
+      resolveMediaUrl(context, item.url),
       fit: fit,
       width: double.infinity,
       height: double.infinity,
@@ -676,7 +675,7 @@ class _MediaFullScreenViewerState extends State<MediaFullScreenViewer> {
                   maxScale: 4.0,
                   child: Center(
                     child: Image.network(
-                      resolveMediaUrl(item.url),
+                      resolveMediaUrl(context, item.url),
                       fit: BoxFit.contain,
                       errorBuilder: (ctx, err, stack) => const Center(
                         child: Column(
@@ -894,7 +893,7 @@ class _VideoPlayerSheetState extends State<VideoPlayerSheet> {
                               child: Opacity(
                                 opacity: 0.35,
                                 child: Image.network(
-                                  resolveMediaUrl(widget.videoUrl),
+                                  resolveMediaUrl(context, widget.videoUrl),
                                   fit: BoxFit.cover,
                                   errorBuilder: (ctx, err, stack) => const Center(
                                     child: Icon(
