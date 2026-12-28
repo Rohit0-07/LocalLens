@@ -1,6 +1,6 @@
 # fix-isolated-seed-tests: Isolate media and quorum seed checks
 
-Status: Ready for review
+Status: Done (merged in PR #12)
 
 ## Summary
 

@@ -14,7 +14,7 @@ from app.core.security import derive_anonymous_identity
 from app.features.auth.models import User
 from app.features.civic import service as civic_service
 from app.features.civic.models import IssueCivicTag
-from app.features.issues.geo import bbox_statement, haversine_km
+from app.features.issues.geo import bbox_statement, haversine_km, within_radius
 from app.features.issues.geohash import encode_geohash
 from app.features.issues.models import (
     Comment,
@@ -768,7 +768,14 @@ async def list_wins_near(
     created_before_id: int | None = None,
     include_created_before_id: bool = False,
 ) -> list[Win]:
-    stmt = select(Win).join(Issue, Issue.id == Win.issue_id).where(public_issue_filter())
+    stmt = (
+        select(Win)
+        .join(Issue, Issue.id == Win.issue_id)
+        .where(
+            public_issue_filter(),
+            within_radius(Win.latitude, Win.longitude, latitude, longitude, radius_km),
+        )
+    )
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
             matches_id = (
@@ -784,17 +791,8 @@ async def list_wins_near(
             )
         else:
             stmt = stmt.where(Win.created_at < created_before)
-    stmt = stmt.order_by(Win.created_at.desc(), Win.id.desc()).limit(limit * 6)
-    result = await session.execute(stmt)
-    wins = list(result.scalars().all())
-
-    filtered_wins: list[Win] = []
-    for w in wins:
-        if haversine_km(latitude, longitude, w.latitude, w.longitude) <= radius_km:
-            filtered_wins.append(w)
-            if len(filtered_wins) >= limit + offset:
-                break
-    return filtered_wins[offset : offset + limit]
+    stmt = stmt.order_by(Win.created_at.desc(), Win.id.desc()).limit(limit).offset(offset)
+    return list(await session.scalars(stmt))
 
 
 async def get_win_by_id(session: AsyncSession, win_id: int) -> Win | None:

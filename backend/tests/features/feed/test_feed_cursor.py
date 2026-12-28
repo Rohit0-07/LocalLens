@@ -170,3 +170,52 @@ async def test_feed_cursor_preserves_items_with_identical_keys_across_types(
     end = await client.get("/api/v1/feed", params={"limit": 1, "cursor": cursor})
     assert end.status_code == 200
     assert end.json() == []
+
+
+@pytest.mark.parametrize("feed_type", ["notice", "local_talk", "win"])
+async def test_scoped_feed_pages_past_newer_distant_items(
+    feed_type: str, app, client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    issue = await _create_issue(client, auth_headers, 1)
+    timestamp = datetime.datetime(2026, 1, 1)
+    async with app.state.database.session_factory() as session:
+        db_issue = await session.get(Issue, issue["id"])
+        assert db_issue is not None and db_issue.reporter_id is not None
+        for i in range(243):
+            nearby = i < 3
+            fields = {
+                "title": f"Item {i}",
+                "created_at": timestamp if nearby else timestamp + datetime.timedelta(days=1),
+                "latitude": 19.1136 if nearby else 19.15,
+                "longitude": 72.8697 if nearby else 72.91,
+            }
+            if feed_type == "notice":
+                item = Notice(**fields, description="Notice")
+            elif feed_type == "local_talk":
+                item = LocalTalkPost(
+                    **fields, ward_slug="test-ward", author_id=db_issue.reporter_id, body="Post"
+                )
+            else:
+                item = Win(**fields, issue_id=db_issue.id)
+            session.add(item)
+        await session.commit()
+
+    params = {"type": feed_type, "latitude": 19.1136, "longitude": 72.8697, "radius_km": 5}
+    expected = ["Item 2", "Item 1", "Item 0"]
+    for limit in (1, 10):
+        titles: list[str] = []
+        cursor = None
+        for _ in range(4):
+            page_params = {**params, "limit": limit}
+            if cursor:
+                page_params["cursor"] = cursor
+            response = await client.get("/api/v1/feed", params=page_params)
+            assert response.status_code == 200, response.text
+            page = response.json()
+            if not page:
+                break
+            titles.extend(row["title"] for row in page)
+            last = page[-1]
+            cursor = f"{last['created_at']}|{last['id']}|{last['item_type']}"
+        assert not page
+        assert titles == expected
