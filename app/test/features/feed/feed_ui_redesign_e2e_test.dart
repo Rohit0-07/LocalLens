@@ -755,7 +755,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget(feedRepo: repo));
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(ListView), const Offset(0, -1500));
+      await tester.drag(find.byKey(const Key('homeFeedScroll')), const Offset(0, -1500));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('endOfFeedState')), findsOneWidget);

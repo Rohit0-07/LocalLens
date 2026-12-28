@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -19,68 +18,11 @@ import 'widgets/local_talk_card.dart';
 import 'widgets/notice_card.dart';
 import 'widgets/win_card.dart';
 
-class FeedScreen extends ConsumerStatefulWidget {
+class FeedScreen extends ConsumerWidget {
   const FeedScreen({super.key});
 
   @override
-  ConsumerState<FeedScreen> createState() => _FeedScreenState();
-}
-
-class _FeedScreenState extends ConsumerState<FeedScreen> {
-  bool _showHeader = true;
-  double _accumulatedDy = 0;
-
-  // Thresholds tuned for smoothness – higher show threshold prevents slight bounce:
-  // - hide after ~56px of continuous downward drag
-  // - show after ~84px of continuous upward drag (slight up won't trigger)
-  static const double _hideThreshold = 56;
-  static const double _showThreshold = 84;
-
-  bool _onScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-
-    // Always show when at the very top (overscroll / bounce area).
-    if (notification.metrics.pixels <= 0) {
-      if (!_showHeader) setState(() => _showHeader = true);
-      _accumulatedDy = 0;
-      return false;
-    }
-
-    if (notification is ScrollUpdateNotification) {
-      final delta = notification.scrollDelta ?? 0;
-      if (delta == 0) return false;
-
-      // Direction flipped → reset accumulation (prevents tiny jitter from adding up)
-      if ((_accumulatedDy > 0 && delta < 0) ||
-          (_accumulatedDy < 0 && delta > 0)) {
-        _accumulatedDy = delta;
-      } else {
-        _accumulatedDy += delta;
-      }
-
-      if (_accumulatedDy > _hideThreshold && _showHeader) {
-        setState(() {
-          _showHeader = false;
-          _accumulatedDy = 0;
-        });
-      } else if (_accumulatedDy < -_showThreshold && !_showHeader) {
-        setState(() {
-          _showHeader = true;
-          _accumulatedDy = 0;
-        });
-      }
-    } else if (notification is ScrollEndNotification) {
-      // Idle → reset so next gesture starts fresh; don't auto-show/hide here.
-      _accumulatedDy = 0;
-    } else if (notification is UserScrollNotification &&
-        notification.direction == ScrollDirection.idle) {
-      _accumulatedDy = 0;
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final feedAsync = ref.watch(multiTypeFeedProvider);
@@ -89,249 +31,249 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final pendingOutboxCount = ref.watch(offlineOutboxProvider).pendingCount;
     final unreadNotificationCount = ref.watch(unreadNotificationCountProvider);
 
-    final header = Container(
+    final header = Material(
+      key: const Key('feedHeader'),
       color: theme.scaffoldBackgroundColor,
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Title + actions row
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: InkWell(
-                        key: const Key('feedTitleTap'),
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () {
-                          ref.read(multiTypeFeedProvider.notifier).refresh();
-                        },
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              'assets/branding/launcher-icon.png',
-                              width: 40,
-                              height: 40,
-                              cacheWidth:
-                                  (40 * MediaQuery.devicePixelRatioOf(context))
-                                      .round(),
-                              excludeFromSemantics: true,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      const TextSpan(text: 'Local'),
-                                      TextSpan(
-                                        text: 'Lens',
-                                        style: TextStyle(
-                                          color: isDark
-                                              ? AppColors.brandDarkMode
-                                              : AppColors.brand,
-                                        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Title + actions row
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 4, 0),
+            child: Row(
+              children: [
+                Flexible(
+                  flex: 3,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: InkWell(
+                      key: const Key('feedTitleTap'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        ref.read(multiTypeFeedProvider.notifier).refresh();
+                      },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Image.asset(
+                            'assets/branding/launcher-icon.png',
+                            width: 40,
+                            height: 40,
+                            cacheWidth:
+                                (40 * MediaQuery.devicePixelRatioOf(context))
+                                    .round(),
+                            excludeFromSemantics: true,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    const TextSpan(text: 'Local'),
+                                    TextSpan(
+                                      text: 'Lens',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? AppColors.brandDarkMode
+                                            : AppColors.brand,
                                       ),
-                                    ],
-                                  ),
-                                  semanticsLabel: context.tr('feed_title'),
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    color: isDark
-                                        ? theme.colorScheme.onSurface
-                                        : AppColors.brandDeep,
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                    ),
+                                  ],
+                                ),
+                                semanticsLabel: context.tr('feed_title'),
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: isDark
+                                      ? theme.colorScheme.onSurface
+                                      : AppColors.brandDeep,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  if (pendingOutboxCount > 0)
-                    IconButton(
-                      key: const Key('feedOutboxButton'),
-                      tooltip: context.tr('outbox_title'),
-                      icon: Badge(
-                        label: Text('$pendingOutboxCount'),
-                        backgroundColor: AppColors.brand,
-                        child: const Icon(Icons.cloud_upload_outlined),
-                      ),
-                      onPressed: () => context.push(RoutePaths.outbox),
-                    ),
-                  IconButton(
-                    tooltip: context.tr('action_search'),
-                    icon: const Icon(Icons.search),
-                    onPressed: () => context.push(RoutePaths.search),
-                  ),
-                  IconButton(
-                    key: const Key('feedNotificationButton'),
-                    tooltip: context.tr('notifications_title'),
-                    icon: Badge(
-                      isLabelVisible: unreadNotificationCount > 0,
-                      label: Text('$unreadNotificationCount'),
-                      backgroundColor: AppColors.brand,
-                      child: const Icon(Icons.notifications_outlined),
-                    ),
-                    onPressed: () => context.push(RoutePaths.notifications),
-                  ),
-                ],
-              ),
-            ),
-            // Ward chip + filters
-            Align(
-              key: const Key('feedAreaLabel'),
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: WardLocationChip(
-                  state: ref.watch(wardLocationProvider),
                 ),
-              ),
+                Expanded(
+                  flex: 2,
+                  child: WardLocationChip(
+                    key: const Key('feedAreaLabel'),
+                    state: ref.watch(wardLocationProvider),
+                    compact: true,
+                  ),
+                ),
+                if (pendingOutboxCount > 0)
+                  IconButton(
+                    key: const Key('feedOutboxButton'),
+                    tooltip: context.tr('outbox_title'),
+                    icon: Badge(
+                      label: Text('$pendingOutboxCount'),
+                      backgroundColor: AppColors.brand,
+                      child: const Icon(Icons.cloud_upload_outlined),
+                    ),
+                    onPressed: () => context.push(RoutePaths.outbox),
+                  ),
+                IconButton(
+                  tooltip: context.tr('action_search'),
+                  icon: const Icon(Icons.search),
+                  onPressed: () => context.push(RoutePaths.search),
+                ),
+                IconButton(
+                  key: const Key('feedNotificationButton'),
+                  tooltip: context.tr('notifications_title'),
+                  icon: Badge(
+                    isLabelVisible: unreadNotificationCount > 0,
+                    label: Text('$unreadNotificationCount'),
+                    backgroundColor: AppColors.brand,
+                    child: const Icon(Icons.notifications_outlined),
+                  ),
+                  onPressed: () => context.push(RoutePaths.notifications),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _buildScopeChip(
-                    context,
-                    ref,
-                    FeedScope.allWards,
-                    context.tr('feed_scope_all'),
-                    selectedScope,
-                    const Key('feedScopeChip_all'),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildScopeChip(
-                    context,
-                    ref,
-                    FeedScope.myWard,
-                    context.tr('feed_scope_my_ward'),
-                    selectedScope,
-                    const Key('feedScopeChip_my_ward'),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    context,
-                    ref,
-                    'all',
-                    context.tr('feed_filter_all'),
-                    selectedFilter,
-                    const Key('feedFilterChip_all'),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    context,
-                    ref,
-                    'issue',
-                    context.tr('feed_filter_issues'),
-                    selectedFilter,
-                    const Key('feedFilterChip_issues'),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    context,
-                    ref,
-                    'win',
-                    context.tr('feed_filter_wins'),
-                    selectedFilter,
-                    const Key('feedFilterChip_wins'),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    context,
-                    ref,
-                    'notice',
-                    context.tr('feed_filter_notices'),
-                    selectedFilter,
-                    const Key('feedFilterChip_notices'),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildFilterChip(
-                    context,
-                    ref,
-                    'local_talk',
-                    context.tr('feed_filter_talk'),
-                    selectedFilter,
-                    const Key('feedFilterChip_local_talk'),
-                  ),
-                ],
-              ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                _buildScopeChip(
+                  context,
+                  ref,
+                  FeedScope.allWards,
+                  context.tr('feed_scope_all'),
+                  selectedScope,
+                  const Key('feedScopeChip_all'),
+                ),
+                const SizedBox(width: 8),
+                _buildScopeChip(
+                  context,
+                  ref,
+                  FeedScope.myWard,
+                  context.tr('feed_scope_my_ward'),
+                  selectedScope,
+                  const Key('feedScopeChip_my_ward'),
+                ),
+                SizedBox(
+                  height: 20,
+                  child: VerticalDivider(width: 20, color: theme.dividerColor),
+                ),
+                _buildFilterChip(
+                  context,
+                  ref,
+                  'all',
+                  context.tr('feed_filter_all'),
+                  selectedFilter,
+                  const Key('feedFilterChip_all'),
+                ),
+                const SizedBox(width: 8),
+                _buildFilterChip(
+                  context,
+                  ref,
+                  'issue',
+                  context.tr('feed_filter_issues'),
+                  selectedFilter,
+                  const Key('feedFilterChip_issues'),
+                ),
+                const SizedBox(width: 8),
+                _buildFilterChip(
+                  context,
+                  ref,
+                  'win',
+                  context.tr('feed_filter_wins'),
+                  selectedFilter,
+                  const Key('feedFilterChip_wins'),
+                ),
+                const SizedBox(width: 8),
+                _buildFilterChip(
+                  context,
+                  ref,
+                  'notice',
+                  context.tr('feed_filter_notices'),
+                  selectedFilter,
+                  const Key('feedFilterChip_notices'),
+                ),
+                const SizedBox(width: 8),
+                _buildFilterChip(
+                  context,
+                  ref,
+                  'local_talk',
+                  context.tr('feed_filter_talk'),
+                  selectedFilter,
+                  const Key('feedFilterChip_local_talk'),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Divider(height: 1, color: theme.dividerColor.withValues(alpha: 0.15)),
-          ],
-        ),
+          ),
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+        ],
       ),
     );
 
     return Scaffold(
-      body: Column(
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 550),
-            curve: Curves.easeInOutCubic,
-            height: _showHeader ? null : 0,
-            child: ClipRect(
-              child: AnimatedSlide(
-                key: const Key('feedHeader'),
-                duration: const Duration(milliseconds: 550),
-                curve: Curves.easeInOutCubic,
-                offset: _showHeader ? Offset.zero : const Offset(0, -1.0),
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: AppColors.brand,
+          onRefresh: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
+          child: CustomScrollView(
+            key: const Key('homeFeedScroll'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverFloatingHeader(
+                animationStyle: const AnimationStyle(
+                  duration: Duration(milliseconds: 180),
+                  reverseDuration: Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  reverseCurve: Curves.easeOutCubic,
+                ),
                 child: header,
               ),
-            ),
-          ),
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: feedAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: FeedSkeletonList(key: Key('feedSkeleton'), itemCount: 4),
+              feedAsync.when(
+                loading: () => const SliverFillRemaining(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: FeedSkeletonList(
+                      key: Key('feedSkeleton'),
+                      itemCount: 4,
+                    ),
+                  ),
                 ),
-                error: (error, _) => Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: FeedEmptyState(
-                    icon: Icons.cloud_off_outlined,
-                    title: 'Unavailable',
-                    message: 'Feed unavailable',
-                    actionLabel: 'Retry',
-                    onAction: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
+                error: (error, _) => SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: FeedEmptyState(
+                      icon: Icons.cloud_off_outlined,
+                      title: 'Unavailable',
+                      message: 'Feed unavailable',
+                      actionLabel: 'Retry',
+                      onAction: () =>
+                          ref.read(multiTypeFeedProvider.notifier).refresh(),
+                    ),
                   ),
                 ),
                 data: (items) => items.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          FeedEmptyState(
-                            key: const Key('feedEmptyState'),
-                            icon: Icons.check_circle_outline,
-                            title: context.tr('feed_empty_title'),
-                            message: context.tr('feed_empty_msg'),
-                          ),
-                        ],
+                    ? SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: FeedEmptyState(
+                          key: const Key('feedEmptyState'),
+                          icon: Icons.check_circle_outline,
+                          title: context.tr('feed_empty_title'),
+                          message: context.tr('feed_empty_msg'),
+                        ),
                       )
-                    : RefreshIndicator(
-                        color: AppColors.brand,
-                        onRefresh: () => ref.read(multiTypeFeedProvider.notifier).refresh(),
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    : SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        sliver: SliverList.separated(
                           itemCount: items.length + 1,
-                          separatorBuilder: (_, _) => const SizedBox(height: 16),
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 16),
                           itemBuilder: (context, index) {
                             if (index == items.length) {
                               return _buildEndOfFeedWidget(context);
@@ -364,9 +306,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                       ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -407,7 +349,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         fontSize: 13,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       onSelected: (_) {
         ref.read(feedFilterProvider.notifier).state = value;
       },
@@ -433,7 +375,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ? Icons.public_outlined
             : Icons.location_on_outlined,
         size: 15,
-        color: isSelected ? AppColors.brand : theme.colorScheme.onSurfaceVariant,
+        color: isSelected
+            ? AppColors.brand
+            : theme.colorScheme.onSurfaceVariant,
       ),
       label: Text(label),
       selected: isSelected,
@@ -457,7 +401,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         fontWeight: FontWeight.w700,
         fontSize: 13,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       onSelected: (_) {
         ref.read(feedScopeProvider.notifier).state = value;
       },
