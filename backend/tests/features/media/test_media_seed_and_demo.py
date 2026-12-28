@@ -12,30 +12,26 @@ Validates:
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from app.core.config import Settings
-from app.core.database import Database
+import pytest_asyncio
+import seed
 from app.features.issues.models import Issue, QuorumVote, Win
 from app.features.media.models import Media
 from app.features.media.service import find_media_path
-from app.main import app
-from httpx import ASGITransport, AsyncClient
+from fastapi import FastAPI
+from httpx import AsyncClient
 from PIL import Image
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 SEED_DATA_DIR = REPO_ROOT / "seed" / "data"
 SEED_MEDIA_DIR = REPO_ROOT / "seed" / "media"
 UPLOADS_MEDIA_DIR = REPO_ROOT / "backend" / "uploads" / "media"
-
-
-@pytest.fixture(autouse=True)
-async def setup_db():
-    """Ensure database schema is created for media tests."""
-    await app.state.database.create_all()
 
 
 @pytest.fixture
@@ -159,51 +155,47 @@ def test_image_binary_validity():
 
 
 @pytest.mark.asyncio
-async def test_get_media_file_endpoint_jpeg():
+async def test_get_media_file_endpoint_jpeg(client: AsyncClient) -> None:
     """Test GET /api/v1/media/files/{filename} serves image/jpeg with 200 OK."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        res = await client.get("/api/v1/media/files/issue_1_pothole.jpg")
-        assert res.status_code == 200
-        assert "image/jpeg" in res.headers.get("content-type", "")
-        assert len(res.content) > 1000
+    res = await client.get("/api/v1/media/files/issue_1_pothole.jpg")
+    assert res.status_code == 200
+    assert "image/jpeg" in res.headers.get("content-type", "")
+    assert len(res.content) > 1000
 
 
 @pytest.mark.asyncio
-async def test_get_media_file_endpoint_video_mp4():
+async def test_get_media_file_endpoint_video_mp4(client: AsyncClient) -> None:
     """Test GET /api/v1/media/files/{filename} serves video/mp4 with 200 OK."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        res = await client.get("/api/v1/media/files/demo_traffic_pothole.mp4")
-        assert res.status_code == 200
-        assert "video/mp4" in res.headers.get("content-type", "")
-        assert len(res.content) > 100
-        assert b"ftyp" in res.content[:16]
+    res = await client.get("/api/v1/media/files/demo_traffic_pothole.mp4")
+    assert res.status_code == 200
+    assert "video/mp4" in res.headers.get("content-type", "")
+    assert len(res.content) > 100
+    assert b"ftyp" in res.content[:16]
 
 
 @pytest.mark.asyncio
-async def test_get_media_file_endpoint_proof_and_thumbnail():
+async def test_get_media_file_endpoint_proof_and_thumbnail(client: AsyncClient) -> None:
     """Test GET /api/v1/media/files/{filename} for proof and thumbnail files."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        res_proof = await client.get("/api/v1/media/files/proof_sewage_cleared.jpg")
-        assert res_proof.status_code == 200
-        assert "image/jpeg" in res_proof.headers.get("content-type", "")
+    res_proof = await client.get("/api/v1/media/files/proof_sewage_cleared.jpg")
+    assert res_proof.status_code == 200
+    assert "image/jpeg" in res_proof.headers.get("content-type", "")
 
-        res_thumb = await client.get("/api/v1/media/files/thumb_issue_1_pothole.jpg")
-        assert res_thumb.status_code == 200
-        assert "image/jpeg" in res_thumb.headers.get("content-type", "")
+    res_thumb = await client.get("/api/v1/media/files/thumb_issue_1_pothole.jpg")
+    assert res_thumb.status_code == 200
+    assert "image/jpeg" in res_thumb.headers.get("content-type", "")
 
 
 @pytest.mark.asyncio
-async def test_get_media_file_not_found_and_traversal_protection():
+async def test_get_media_file_not_found_and_traversal_protection(client: AsyncClient) -> None:
     """Test 404 on missing file and 400 on directory traversal attempts."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        # Non-existent file
-        res_404 = await client.get("/api/v1/media/files/non_existent_file_99999.jpg")
-        assert res_404.status_code == 404
-        assert "File not found" in res_404.json()["detail"]
+    # Non-existent file
+    res_404 = await client.get("/api/v1/media/files/non_existent_file_99999.jpg")
+    assert res_404.status_code == 404
+    assert "File not found" in res_404.json()["detail"]
 
-        # Directory traversal attempt
-        res_traversal = await client.get("/api/v1/media/files/..%2F..%2Fseed%2Fdata%2Fusers.json")
-        assert res_traversal.status_code in (400, 404)
+    # Directory traversal attempt
+    res_traversal = await client.get("/api/v1/media/files/..%2F..%2Fseed%2Fdata%2Fusers.json")
+    assert res_traversal.status_code in (400, 404)
 
 
 # ============================================================================
@@ -291,56 +283,49 @@ def test_media_seed_data_consistency(
 # ============================================================================
 
 
+@pytest_asyncio.fixture
+async def seeded_session(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AsyncSession]:
+    # Seed the database fixture without copying into the developer's uploads.
+    monkeypatch.setattr(seed, "_sync_media_files", lambda _data: None)
+    async with app.state.database.session_factory() as session:
+        await seed.seed_database(session, settings=app.state.settings)
+        yield session
+
+
 @pytest.mark.asyncio
-async def test_database_seeded_media_and_wins():
+async def test_database_seeded_media_and_wins(seeded_session: AsyncSession) -> None:
     """Verify that seeding populates Media table and creates Wins for resolved issues."""
-    settings = Settings()
-    db = Database(settings.database_url)
-    try:
-        await db.create_all()
-        async with db.session_factory() as session:
-            # Query media
-            media_stmt = select(Media)
-            media_rows = (await session.execute(media_stmt)).scalars().all()
-            assert len(media_rows) >= 20, f"Expected >= 20 media rows, found {len(media_rows)}"
+    media_rows = (await seeded_session.scalars(select(Media))).all()
+    assert len(media_rows) >= 20, f"Expected >= 20 media rows, found {len(media_rows)}"
 
-            # Query resolved issues and wins
-            resolved_stmt = select(Issue).where(Issue.status == "resolved")
-            resolved_issues = (await session.execute(resolved_stmt)).scalars().all()
-            assert len(resolved_issues) >= 2, "Expected at least 2 resolved issues"
+    resolved_stmt = select(Issue).where(Issue.status == "resolved")
+    resolved_issues = (await seeded_session.scalars(resolved_stmt)).all()
+    assert len(resolved_issues) >= 2, "Expected at least 2 resolved issues"
 
-            wins_stmt = select(Win)
-            wins = (await session.execute(wins_stmt)).scalars().all()
-            assert len(wins) >= 2, f"Expected at least 2 wins, found {len(wins)}"
+    wins = (await seeded_session.scalars(select(Win))).all()
+    assert len(wins) >= 2, f"Expected at least 2 wins, found {len(wins)}"
 
-            for win in wins:
-                assert win.title.startswith("Resolved:")
-                assert win.after_image_url is not None
-                credits = json.loads(win.contributor_credits or "[]")
-                assert len(credits) >= 1
-    finally:
-        await db.dispose()
+    for win in wins:
+        assert win.title.startswith("Resolved:")
+        assert win.after_image_url is not None
+        credits = json.loads(win.contributor_credits or "[]")
+        assert len(credits) >= 1
 
 
 @pytest.mark.asyncio
-async def test_quorum_votes_and_official_responses_consistency():
+async def test_quorum_votes_and_official_responses_consistency(
+    seeded_session: AsyncSession,
+) -> None:
     """Verify quorum votes and official responses in DB are consistent with issues."""
-    settings = Settings()
-    db = Database(settings.database_url)
-    try:
-        await db.create_all()
-        async with db.session_factory() as session:
-            quorum_stmt = select(QuorumVote)
-            quorum_votes = (await session.execute(quorum_stmt)).scalars().all()
-            assert len(quorum_votes) >= 5
+    quorum_votes = (await seeded_session.scalars(select(QuorumVote))).all()
+    assert len(quorum_votes) >= 5
 
-            for qv in quorum_votes:
-                assert qv.vote in ("confirm", "dispute")
-                assert qv.reason is not None and len(qv.reason) > 5
+    for qv in quorum_votes:
+        assert qv.vote in ("confirm", "dispute")
+        assert qv.reason is not None and len(qv.reason) > 5
 
-                # Check parent issue
-                issue = await session.get(Issue, qv.issue_id)
-                assert issue is not None
-                assert issue.status in ("pending_quorum", "resolved", "disputed")
-    finally:
-        await db.dispose()
+        issue = await seeded_session.get(Issue, qv.issue_id)
+        assert issue is not None
+        assert issue.status in ("pending_quorum", "resolved", "disputed")
