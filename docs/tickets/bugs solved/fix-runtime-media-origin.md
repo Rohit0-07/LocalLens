@@ -1,6 +1,6 @@
 # fix-runtime-media-origin: Use the selected API server for media
 
-Status: Ready for review
+Status: Done (merged in PR #10)
 
 ## Summary
 
@@ -26,7 +26,7 @@ selected server throughout the app.
 cd app && flutter test --no-pub test/core/runtime_media_origin_test.dart test/features/compose test/features/issue_detail test/features/feed test/features/profile test/features/reels
 ```
 
-See [Bug 11 in the review](review-bugs-2026-12-22.md#11--a-runtime-server-switch-can-send-media-to-the-old-server).
+See [Bug 11 in the review](../review-bugs-2026-12-22.md#11--a-runtime-server-switch-can-send-media-to-the-old-server).
 
 All 223 targeted Flutter tests passed. The regression verifies that the
 first server receives only the initial upload. After the switch, the retry,
