@@ -431,7 +431,7 @@ class _CommunityVerificationWidget extends ConsumerWidget {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: Image.network(
-                          resolveMediaUrl(issue.resolutionProof!),
+                          resolveMediaUrl(context, issue.resolutionProof!),
                           height: 140,
                           width: double.infinity,
                           fit: BoxFit.cover,

@@ -485,7 +485,7 @@ class _GalleryImage extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         Image.network(
-          resolveMediaUrl(item.url),
+          resolveMediaUrl(context, item.url),
           fit: BoxFit.cover,
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;

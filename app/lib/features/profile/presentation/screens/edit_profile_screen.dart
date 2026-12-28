@@ -78,7 +78,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           final photoUrl = _photoPreview != null
               ? null
               : (profile.photoUrl != null && profile.photoUrl!.isNotEmpty
-                  ? resolveMediaUrl(profile.photoUrl)
+                  ? resolveMediaUrl(context, profile.photoUrl)
                   : null);
 
           return ListView(

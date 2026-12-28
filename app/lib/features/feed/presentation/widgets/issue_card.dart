@@ -581,7 +581,7 @@ class _CleanAvatar extends StatelessWidget {
     }
 
     final resolvedPhoto = photoUrl != null && photoUrl!.isNotEmpty
-        ? resolveMediaUrl(photoUrl!)
+        ? resolveMediaUrl(context, photoUrl!)
         : null;
     if (resolvedPhoto != null) {
       return ClipOval(

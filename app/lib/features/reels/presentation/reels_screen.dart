@@ -191,7 +191,7 @@ class _ReelPage extends StatelessWidget {
         children: [
           if (mediaUrl != null)
             Image.network(
-              resolveMediaUrl(mediaUrl),
+              resolveMediaUrl(context, mediaUrl),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => _buildPlaceholder(context),
             )
