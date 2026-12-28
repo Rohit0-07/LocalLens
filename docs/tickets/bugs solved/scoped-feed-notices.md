@@ -1,10 +1,10 @@
 # scoped-feed-notices — Keep nearby feed items visible in busy wards
 
-Status: Ready for review
+Status: Done (merged in PR #14)
 
 ## Summary
 
-Bug 14 in [the December bug review](review-bugs-2026-12-22.md) occurs when
+Bug 14 in [the December bug review](../review-bugs-2026-12-22.md) occurs when
 newer distant notices fill the candidate window before the radius filter
 runs. Local Talk and Wins use the same pattern. Filter by exact distance in
 the query before applying the page size or offset.
@@ -45,6 +45,6 @@ calculation with matching SQLite and PostgreSQL expressions.
 - All six cursor tests passed on PostgreSQL 18.7 using the same API and
   test cases. The disposable PostgreSQL schema used portable Boolean defaults
   and omitted the unrelated notifications table. Existing bootstrap problems
-  are tracked in the [migration ticket](postgres-boolean-migration.md) and
-  [database review](database-review-2026-12-23.md).
+  are tracked in the [migration ticket](../postgres-boolean-migration.md) and
+  [database review](../database-review-2026-12-23.md).
 - Ruff and strict mypy passed.
