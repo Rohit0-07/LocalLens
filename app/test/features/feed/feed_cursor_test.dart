@@ -63,13 +63,13 @@ class _CursorRecordingRepo implements FeedRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('FeedItem cursor includes id tie-breaker', () {
+  test('FeedItem cursor includes the ID and type', () {
     final dt = DateTime.utc(2026, 1, 1, 12, 0, 0);
     final item = FeedItem(itemType: FeedItemType.issue, issue: _issue(42, dt));
-    expect(item.cursor, '${dt.toIso8601String()}|42');
+    expect(item.cursor, '${dt.toIso8601String()}|42|issue');
   });
 
-  test('loadMore builds cursor as "<iso>|<id>" from last item', () async {
+  test('loadMore builds a typed cursor from the last item', () async {
     final fixed = DateTime.utc(2026, 1, 1, 12, 0, 0);
     // two items share same timestamp, highest id first
     final repo = _CursorRecordingRepo(
@@ -86,14 +86,18 @@ void main() {
 
     await container.read(multiTypeFeedProvider.notifier).loadMore();
     // cursor should be from last item (id 2)
-    expect(repo.lastCursor, '${fixed.toIso8601String()}|2');
+    expect(repo.lastCursor, '${fixed.toIso8601String()}|2|issue');
     expect(container.read(multiTypeFeedProvider).value!.length, 3);
     expect(container.read(multiTypeFeedProvider).value!.last.id, 1);
   });
 
-  test('bare ISO cursor still excluded via strict < (no id) - covered by backend test', () {
-    // This documents the contract: when cursor has no |id, backend uses strict created_at < cursor
-    // App always sends |id, so this is just a safety net.
-    expect(true, isTrue);
+  test('local talk cursors use the backend type spelling', () {
+    final timestamp = DateTime.utc(2026, 1, 1).toIso8601String();
+    final item = FeedItem.fromJson({
+      'item_type': 'local_talk',
+      'id': 42,
+      'created_at': timestamp,
+    });
+    expect(item.cursor, '$timestamp|42|local_talk');
   });
 }

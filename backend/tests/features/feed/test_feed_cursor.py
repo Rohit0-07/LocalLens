@@ -2,7 +2,8 @@ import datetime
 
 import httpx
 import pytest
-from app.features.issues.models import Issue
+from app.features.issues.models import Issue, Win
+from app.features.wards.models import LocalTalkPost, Notice
 from sqlalchemy import update
 
 pytestmark = pytest.mark.asyncio
@@ -122,3 +123,50 @@ async def test_list_issues_near_keyset_directly(app, client: httpx.AsyncClient, 
         assert first.id not in {it.id for it in page2_our}
         # Ensure no duplicate
         assert len({it.id for it in page2_our}) == 2
+
+
+async def test_feed_cursor_preserves_items_with_identical_keys_across_types(
+    app, client: httpx.AsyncClient, auth_headers: dict[str, str]
+) -> None:
+    data = await _create_issue(client, auth_headers, 1)
+    item_id = data["id"]
+    timestamp = datetime.datetime(2026, 1, 1, 12)
+    async with app.state.database.session_factory() as session:
+        issue = await session.get(Issue, item_id)
+        assert issue is not None and issue.reporter_id is not None
+        issue.created_at = timestamp
+        common = {
+            "id": item_id,
+            "created_at": timestamp,
+            "latitude": issue.latitude,
+            "longitude": issue.longitude,
+        }
+        session.add_all([
+            Win(**common, issue_id=item_id, title="Test win"),
+            Notice(**common, title="Test notice", description="Test notice description"),
+            LocalTalkPost(
+                **common,
+                ward_slug="test-ward",
+                author_id=issue.reporter_id,
+                title="Test talk",
+                body="Test talk body",
+            ),
+        ])
+        await session.commit()
+
+    cursor = None
+    for expected_type in ("issue", "win", "notice", "local_talk"):
+        params = {"limit": "1"}
+        if cursor is not None:
+            params["cursor"] = cursor
+        response = await client.get("/api/v1/feed", params=params)
+        assert response.status_code == 200, response.text
+        items = response.json()
+        assert len(items) == 1
+        item = items[0]
+        assert (item["id"], item["item_type"]) == (item_id, expected_type)
+        cursor = f"{item['created_at']}|{item['id']}|{item['item_type']}"
+
+    end = await client.get("/api/v1/feed", params={"limit": 1, "cursor": cursor})
+    assert end.status_code == 200
+    assert end.json() == []

@@ -96,6 +96,7 @@ class FeedItem {
   String? get cursor {
     final dt = createdAt;
     if (dt == null) return null;
-    return '${dt.toIso8601String()}|$id';
+    final type = itemType == FeedItemType.localTalk ? 'local_talk' : itemType.name;
+    return '${dt.toIso8601String()}|$id|$type';
   }
 }
