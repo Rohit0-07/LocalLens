@@ -376,15 +376,20 @@ async def list_all_talk_posts_near(
     offset: int = 0,
     created_before: datetime.datetime | None = None,
     created_before_id: int | None = None,
+    include_created_before_id: bool = False,
 ) -> list[LocalTalkPost]:
     stmt = select(LocalTalkPost)
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
+            matches_id = (
+                LocalTalkPost.id <= created_before_id
+                if include_created_before_id
+                else LocalTalkPost.id < created_before_id
+            )
             stmt = stmt.where(
                 or_(
                     LocalTalkPost.created_at < created_before,
-                    (LocalTalkPost.created_at == created_before)
-                    & (LocalTalkPost.id < created_before_id),
+                    (LocalTalkPost.created_at == created_before) & matches_id,
                 )
             )
         else:
@@ -414,14 +419,20 @@ async def list_notices_near(
     offset: int = 0,
     created_before: datetime.datetime | None = None,
     created_before_id: int | None = None,
+    include_created_before_id: bool = False,
 ) -> list[Notice]:
     stmt = select(Notice)
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
+            matches_id = (
+                Notice.id <= created_before_id
+                if include_created_before_id
+                else Notice.id < created_before_id
+            )
             stmt = stmt.where(
                 or_(
                     Notice.created_at < created_before,
-                    (Notice.created_at == created_before) & (Notice.id < created_before_id),
+                    (Notice.created_at == created_before) & matches_id,
                 )
             )
         else:

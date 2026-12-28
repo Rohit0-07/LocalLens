@@ -6,18 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.issues import service as issues_service
 from app.features.wards import service as wards_service
 
+# Keep the previous merge order for items sharing both timestamp and ID.
+_TYPE_PRIORITY = {"issue": 4, "win": 3, "notice": 2, "local_talk": 1}
 
-def _parse_cursor(cursor: str | None) -> tuple[datetime, int] | None:
-    """Parses a cursor into (naive-UTC datetime, tiebreaker id).
 
-    Accepts either a bare ISO-8601 datetime or an extended
-    ``<iso>|<last_item_id>`` form; the id lets items sharing the cursor
-    timestamp paginate without being skipped or duplicated. Returns None for
-    empty/unparseable cursors.
-    """
+def _parse_cursor(cursor: str | None) -> tuple[datetime, int, int] | None:
+    """Accept ISO dates, legacy ISO|ID cursors, and ISO|ID|type cursors."""
     if not cursor:
         return None
-    value, _, raw_id = cursor.partition("|")
+    value, _, suffix = cursor.partition("|")
+    raw_id, _, item_type = suffix.partition("|")
     if value.endswith("Z"):
         value = f"{value[:-1]}+00:00"
     try:
@@ -30,7 +28,7 @@ def _parse_cursor(cursor: str | None) -> tuple[datetime, int] | None:
         last_id = int(raw_id)
     except ValueError:
         last_id = -1
-    return parsed, last_id
+    return parsed, last_id, _TYPE_PRIORITY.get(item_type, 0)
 
 
 #: Half the Earth's circumference plus a margin: a radius that no point on
@@ -57,6 +55,7 @@ async def get_multi_type_feed(
         radius_km = _GLOBAL_RADIUS_KM
 
     parsed_cursor = _parse_cursor(cursor)
+    cursor_dt, cursor_id, cursor_priority = parsed_cursor or (None, None, 0)
     # Fetch a superset per type so cursor pages advance past earlier per-type
     # windows instead of silently dropping items on later pages.
     per_type_limit = max(limit * 5, 40)
@@ -73,8 +72,9 @@ async def get_multi_type_feed(
             status_filter=None,
             limit=per_type_limit,
             offset=0,
-            created_before=parsed_cursor[0] if parsed_cursor else None,
-            created_before_id=parsed_cursor[1] if parsed_cursor else None,
+            created_before=cursor_dt,
+            created_before_id=cursor_id,
+            include_created_before_id=_TYPE_PRIORITY["issue"] < cursor_priority,
         )
         user_upvoted_ids = set()
         if user_id is not None and issues:
@@ -101,8 +101,9 @@ async def get_multi_type_feed(
             radius_km=radius_km,
             limit=per_type_limit,
             offset=0,
-            created_before=parsed_cursor[0] if parsed_cursor else None,
-            created_before_id=parsed_cursor[1] if parsed_cursor else None,
+            created_before=cursor_dt,
+            created_before_id=cursor_id,
+            include_created_before_id=_TYPE_PRIORITY["win"] < cursor_priority,
         )
         for win in wins:
             win_out: Any = issues_service.to_win_out(win)
@@ -119,8 +120,9 @@ async def get_multi_type_feed(
             radius_km=radius_km,
             limit=per_type_limit,
             offset=0,
-            created_before=parsed_cursor[0] if parsed_cursor else None,
-            created_before_id=parsed_cursor[1] if parsed_cursor else None,
+            created_before=cursor_dt,
+            created_before_id=cursor_id,
+            include_created_before_id=_TYPE_PRIORITY["notice"] < cursor_priority,
         )
         for notice in notices:
             notice_out: Any = wards_service.to_notice_out(notice)
@@ -137,8 +139,9 @@ async def get_multi_type_feed(
             radius_km=radius_km,
             limit=per_type_limit,
             offset=0,
-            created_before=parsed_cursor[0] if parsed_cursor else None,
-            created_before_id=parsed_cursor[1] if parsed_cursor else None,
+            created_before=cursor_dt,
+            created_before_id=cursor_id,
+            include_created_before_id=_TYPE_PRIORITY["local_talk"] < cursor_priority,
         )
         for post in talk_posts:
             post_out: Any = wards_service.to_local_talk_post_out(post)
@@ -161,25 +164,13 @@ async def get_multi_type_feed(
             parsed = parsed.astimezone(UTC).replace(tzinfo=None)
         return parsed
 
-    def _get_sort_tuple(item: dict[str, Any]) -> tuple[datetime, int]:
-        return (get_sort_key(item), int(item.get("id", 0)) if isinstance(item.get("id"), int) else 0)
+    def _get_sort_tuple(item: dict[str, Any]) -> tuple[datetime, int, int]:
+        return (get_sort_key(item), int(item["id"]), _TYPE_PRIORITY[item["item_type"]])
 
     items.sort(key=_get_sort_tuple, reverse=True)
 
-    # Apply cursor pagination as a safety net (per-type queries already
-    # advanced past the cursor). Compare (created_at, id) tuples so items
-    # sharing the cursor timestamp are neither skipped nor re-served; a bare
-    # ISO cursor (no "|id") keeps strict less-than for compatibility.
+    # Match the per-type boundaries after merging the rows.
     if parsed_cursor is not None:
-        cursor_dt, cursor_id = parsed_cursor
-
-        def before_cursor(item: dict[str, Any]) -> bool:
-            key = get_sort_key(item)
-            if key != cursor_dt:
-                return key < cursor_dt
-            item_id = item.get("id")
-            return isinstance(item_id, int) and item_id < cursor_id
-
-        items = [i for i in items if before_cursor(i)]
+        items = [item for item in items if _get_sort_tuple(item) < parsed_cursor]
 
     return items[:limit]

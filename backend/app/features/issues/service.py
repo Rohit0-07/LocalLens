@@ -399,6 +399,7 @@ async def list_issues_near(
     offset: int,
     created_before: datetime | None = None,
     created_before_id: int | None = None,
+    include_created_before_id: bool = False,
 ) -> list[Issue]:
     statement = await bbox_statement(latitude, longitude, radius_km)
     statement = statement.where(public_issue_filter())
@@ -406,10 +407,15 @@ async def list_issues_near(
         statement = statement.where(Issue.status == status_filter)
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
+            matches_id = (
+                Issue.id <= created_before_id
+                if include_created_before_id
+                else Issue.id < created_before_id
+            )
             statement = statement.where(
                 or_(
                     Issue.created_at < created_before,
-                    (Issue.created_at == created_before) & (Issue.id < created_before_id),
+                    (Issue.created_at == created_before) & matches_id,
                 )
             )
         else:
@@ -746,14 +752,20 @@ async def list_wins_near(
     offset: int = 0,
     created_before: datetime | None = None,
     created_before_id: int | None = None,
+    include_created_before_id: bool = False,
 ) -> list[Win]:
     stmt = select(Win).join(Issue, Issue.id == Win.issue_id).where(public_issue_filter())
     if created_before is not None:
         if created_before_id is not None and created_before_id != -1:
+            matches_id = (
+                Win.id <= created_before_id
+                if include_created_before_id
+                else Win.id < created_before_id
+            )
             stmt = stmt.where(
                 or_(
                     Win.created_at < created_before,
-                    (Win.created_at == created_before) & (Win.id < created_before_id),
+                    (Win.created_at == created_before) & matches_id,
                 )
             )
         else:
