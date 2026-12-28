@@ -12,6 +12,8 @@ from app.core.exceptions import AppError
 from app.core.ratelimit import SlidingWindowRateLimiter
 from app.core.security import derive_anonymous_identity
 from app.features.auth.models import User
+from app.features.civic import service as civic_service
+from app.features.civic.models import IssueCivicTag
 from app.features.issues.geo import bbox_statement, haversine_km
 from app.features.issues.geohash import encode_geohash
 from app.features.issues.models import (
@@ -327,35 +329,38 @@ async def create_issue(
 
     first_media = payload.media_url or (media_urls_list[0] if media_urls_list else None)
 
-    # Dynamic ward resolution
-    ward_stmt = select(Ward)
-    ward_rows = (await session.execute(ward_stmt)).scalars().all()
-    assigned_ward_name = "Ward 45, Urban Central"
-    min_distance = float("inf")
-    for w in ward_rows:
-        dist = haversine_km(lat, lng, w.center_latitude, w.center_longitude)
-        if dist < min_distance:
-            min_distance = dist
-            assigned_ward_name = w.name
-
-    # Auto-assign representative based on ward and category
+    civic_wards = await civic_service.resolve_wards(session, lat, lng)
+    matched_ward = civic_wards.get("electoral") or civic_wards.get("admin")
+    assigned_ward_name = matched_ward.name if matched_ward else "Unmapped ward"
     assigned_rep_id = None
-    rep_stmt = select(RepresentativeProfile).where(
-        (RepresentativeProfile.ward == assigned_ward_name)
-        | (RepresentativeProfile.ward.ilike(f"%{assigned_ward_name}%"))
-    )
-    rep_rows = list((await session.execute(rep_stmt)).scalars().all())
-    if rep_rows:
-        matched_rep = next(
-            (r for r in rep_rows if r.department and r.department.lower() == payload.category.lower()),
-            None,
+    if not civic_wards and not await civic_service.has_directory(session):
+        # Legacy demo datasets keep their original ward and representative links.
+        ward_stmt = select(Ward)
+        ward_rows = (await session.execute(ward_stmt)).scalars().all()
+        assigned_ward_name = "Ward 45, Urban Central"
+        min_distance = float("inf")
+        for w in ward_rows:
+            dist = haversine_km(lat, lng, w.center_latitude, w.center_longitude)
+            if dist < min_distance:
+                min_distance = dist
+                assigned_ward_name = w.name
+
+        rep_stmt = select(RepresentativeProfile).where(
+            (RepresentativeProfile.ward == assigned_ward_name)
+            | (RepresentativeProfile.ward.ilike(f"%{assigned_ward_name}%"))
         )
-        if not matched_rep:
+        rep_rows = list((await session.execute(rep_stmt)).scalars().all())
+        if rep_rows:
             matched_rep = next(
-                (r for r in rep_rows if r.department in ("all", "general", None)),
-                rep_rows[0],
+                (r for r in rep_rows if r.department and r.department.lower() == payload.category.lower()),
+                None,
             )
-        assigned_rep_id = matched_rep.id
+            if not matched_rep:
+                matched_rep = next(
+                    (r for r in rep_rows if r.department in ("all", "general", None)),
+                    rep_rows[0],
+                )
+            assigned_rep_id = matched_rep.id
 
     issue = Issue(
         title=payload.title,
@@ -383,6 +388,15 @@ async def create_issue(
         status="unacknowledged",
     )
     session.add(issue)
+    tags = await civic_service.assign_tags(session, civic_wards, payload.category)
+    if tags:
+        await session.flush()
+        session.add_all(
+            IssueCivicTag(
+                issue_id=issue.id, role=tag.role, office_id=tag.id, snapshot=tag.model_dump(),
+            )
+            for tag in tags
+        )
     await session.commit()
     await _link_media_to_issue(session, issue, media_urls_list)
     return await _reloaded_issue(session, issue.id, viewer)

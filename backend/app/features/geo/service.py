@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
+from app.features.civic import service as civic_service
 from app.features.geo.schemas import (
     MapPinOut,
     ReverseGeocodeOut,
@@ -108,6 +109,31 @@ async def reverse_geocode(
 
     Read-only: this function never writes to the database.
     """
+    civic_wards = await civic_service.resolve_wards(session, latitude, longitude)
+    civic = civic_wards.get("electoral") or civic_wards.get("admin")
+    if civic is not None:
+        assert civic.min_lat is not None and civic.max_lat is not None
+        assert civic.min_lng is not None and civic.max_lng is not None
+        return ReverseGeocodeOut(
+            latitude=latitude,
+            longitude=longitude,
+            place=civic.name,
+            ward=ReverseGeocodeWardOut(
+                slug=civic.id,
+                name=civic.name,
+                code=civic.code,
+                center_latitude=(civic.min_lat + civic.max_lat) / 2,
+                center_longitude=(civic.min_lng + civic.max_lng) / 2,
+            ),
+            distance_km=0.0,
+            found=True,
+        )
+    if await civic_service.has_directory(session):
+        return ReverseGeocodeOut(
+            latitude=latitude, longitude=longitude, place="Outside coverage",
+            ward=None, distance_km=0.0, found=False,
+        )
+
     stmt = select(
         Ward.id,
         Ward.slug,

@@ -28,6 +28,7 @@ from app.core.config import Settings
 from app.core.database import Database
 from app.core.security import derive_anonymous_identity
 from app.features.auth.models import OtpCode, User
+from app.features.civic.directory_seed import seed_civic_directory
 from app.features.gamification.models import UserBadge, UserGamification
 from app.features.issues.geohash import encode_geohash
 from app.features.issues.models import (
@@ -607,6 +608,7 @@ async def seed_database(
 ) -> None:
     """Seed the database with baseline demo data."""
     settings = settings or Settings()
+    await seed_civic_directory(session)
 
     if clear:
         existing: dict[str, set[Any]] = {}

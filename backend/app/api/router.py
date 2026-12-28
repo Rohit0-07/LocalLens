@@ -5,6 +5,7 @@ from app.api.health import router as health_router
 from app.features.auth import service as auth_service
 from app.features.auth.router import router as auth_router
 from app.features.auth.schemas import PublicUserProfileOut
+from app.features.civic.router import router as civic_router
 from app.features.feed.router import router as feed_router
 from app.features.gamification.router import router as gamification_router
 from app.features.geo.router import router as geo_router
@@ -41,6 +42,7 @@ api_router.include_router(feed_router, prefix="/feed", tags=["feed"])
 api_router.include_router(admin_router)
 api_router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 api_router.include_router(search_router, prefix="/search", tags=["search"])
+api_router.include_router(civic_router)
 api_router.include_router(representatives_router, tags=["representatives"])
 api_router.include_router(gamification_router, prefix="/gamification", tags=["gamification"])
 api_router.include_router(wards_router, prefix="/wards", tags=["wards"])
