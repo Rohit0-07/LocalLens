@@ -73,7 +73,7 @@ void main() {
     final fixed = DateTime.utc(2026, 1, 1, 12, 0, 0);
     // two items share same timestamp, highest id first
     final repo = _CursorRecordingRepo(
-      initial: [_issue(3, fixed), _issue(2, fixed)],
+      initial: List.generate(20, (index) => _issue(21 - index, fixed)),
       nextPage: [_issue(1, fixed)],
     );
     final container = ProviderContainer(
@@ -82,12 +82,12 @@ void main() {
     addTearDown(container.dispose);
 
     await container.read(multiTypeFeedProvider.future);
-    expect(container.read(multiTypeFeedProvider).value!.length, 2);
+    expect(container.read(multiTypeFeedProvider).value!.length, 20);
 
     await container.read(multiTypeFeedProvider.notifier).loadMore();
     // cursor should be from last item (id 2)
     expect(repo.lastCursor, '${fixed.toIso8601String()}|2|issue');
-    expect(container.read(multiTypeFeedProvider).value!.length, 3);
+    expect(container.read(multiTypeFeedProvider).value!.length, 21);
     expect(container.read(multiTypeFeedProvider).value!.last.id, 1);
   });
 

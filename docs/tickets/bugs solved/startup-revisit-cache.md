@@ -1,6 +1,6 @@
 # AND-08 — Reuse profile reads and bound preview image size
 
-Status: Ready for review
+Status: Done (merged in PR #22)
 
 ## Summary
 

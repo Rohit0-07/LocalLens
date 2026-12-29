@@ -102,51 +102,106 @@ final multiTypeFeedProvider = AsyncNotifierProvider<MultiTypeFeedController, Lis
   MultiTypeFeedController.new,
 );
 
+class NearbyFeedLocationUnavailable implements Exception {
+  const NearbyFeedLocationUnavailable();
+}
+
+final _nearbyFeedCoordinatesProvider =
+    FutureProvider<({double lat, double lng})>((ref) async {
+      try {
+        return await ref.watch(deviceLocationProvider).getCurrentCoordinates();
+      } catch (_) {
+        throw const NearbyFeedLocationUnavailable();
+      }
+    });
+
+class _FeedPages {
+  _FeedPages(this.repository, this.filter);
+
+  static const pageSize = 20;
+  final FeedRepository repository;
+  final String filter;
+  ({double lat, double lng})? coordinates;
+  bool hasMore = false;
+  bool loadingMore = false;
+
+  Future<List<FeedItem>> fetch({String? cursor}) => repository.fetchMultiTypeFeed(
+    latitude: coordinates?.lat,
+    longitude: coordinates?.lng,
+    type: filter,
+    cursor: cursor,
+    limit: pageSize,
+  );
+}
+
 class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
+  _FeedPages? _pages;
+
+  bool get canLoadMore => _pages?.hasMore ?? false;
+
   @override
   Future<List<FeedItem>> build() async {
-    final repository = ref.watch(feedRepositoryProvider);
-    final filter = ref.watch(feedFilterProvider);
+    final pages = _FeedPages(
+      ref.watch(feedRepositoryProvider),
+      ref.watch(feedFilterProvider),
+    );
     final scope = ref.watch(feedScopeProvider);
+    _pages = pages;
+    ref.onDispose(() {
+      if (identical(_pages, pages)) _pages = null;
+    });
     if (scope == FeedScope.myWard) {
-      final coords = await _feedCoords(ref);
-      return repository.fetchMultiTypeFeed(
-        latitude: coords.lat,
-        longitude: coords.lng,
-        type: filter,
-      );
+      pages.coordinates = await ref.watch(_nearbyFeedCoordinatesProvider.future);
     }
-    return repository.fetchMultiTypeFeed(type: filter);
+    if (!identical(_pages, pages)) return const [];
+    final items = await pages.fetch();
+    pages.hasMore =
+        items.length >= _FeedPages.pageSize && items.last.cursor != null;
+    return items;
   }
 
   Future<void> refresh() async {
     if (ref.read(feedScopeProvider) == FeedScope.myWard) {
-      ref.invalidate(feedCoordinatesProvider);
+      ref.invalidate(_nearbyFeedCoordinatesProvider);
     }
     ref.invalidateSelf();
     await AsyncValue.guard(() => future);
   }
 
   Future<void> loadMore() async {
-    final currentState = state;
-    final current = currentState.asData?.value;
-    if (currentState.isLoading || current == null || current.isEmpty) return;
-    final last = current.last;
-    final cursor = last.cursor;
+    final pages = _pages;
+    final current = state.asData?.value;
+    if (pages == null ||
+        !pages.hasMore ||
+        pages.loadingMore ||
+        state.isLoading ||
+        current == null ||
+        current.isEmpty) {
+      return;
+    }
+    final cursor = current.last.cursor;
     if (cursor == null) return;
-    final repository = ref.read(feedRepositoryProvider);
-    final filter = ref.read(feedFilterProvider);
-    final scope = ref.read(feedScopeProvider);
-    final coords = scope == FeedScope.myWard ? await _feedCoords(ref) : null;
-    if (!identical(state, currentState)) return;
-    final next = await repository.fetchMultiTypeFeed(
-      latitude: coords?.lat,
-      longitude: coords?.lng,
-      type: filter,
-      cursor: cursor,
-    );
-    if (next.isEmpty || !identical(state, currentState)) return;
-    state = AsyncData([...current, ...next]);
+
+    pages.loadingMore = true;
+    try {
+      final next = await pages.fetch(cursor: cursor);
+      if (!identical(_pages, pages)) return;
+      final latest = state.asData?.value;
+      if (latest == null) return;
+      final seen = {for (final item in latest) (item.itemType, item.id)};
+      final additions = next
+          .where((item) => seen.add((item.itemType, item.id)))
+          .toList();
+      pages.hasMore =
+          next.length >= _FeedPages.pageSize &&
+          additions.isNotEmpty &&
+          additions.last.cursor != null;
+      state = AsyncData([...latest, ...additions]);
+    } catch (_) {
+      if (identical(_pages, pages)) rethrow;
+    } finally {
+      pages.loadingMore = false;
+    }
   }
 
   Future<void> toggleUpvote(

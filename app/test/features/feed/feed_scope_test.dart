@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_lens/features/compose/domain/near_duplicate_candidate.dart';
@@ -7,18 +8,25 @@ import 'package:local_lens/features/feed/domain/feed_item.dart';
 import 'package:local_lens/features/feed/domain/feed_repository.dart';
 import 'package:local_lens/features/feed/domain/issue.dart';
 import 'package:local_lens/features/feed/presentation/feed_providers.dart';
+import 'package:local_lens/features/feed/presentation/feed_screen.dart';
 import 'package:local_lens/features/geo/domain/device_location_service.dart';
 import 'package:local_lens/features/geo/presentation/providers/geo_providers.dart';
 
 class _RecordingFeedRepository implements FeedRepository {
   final calls = <({double? latitude, double? longitude, String? cursor})>[];
-  final item = FeedItem.fromJson({
+  final filters = <String>[];
+  Future<List<FeedItem>> Function()? fetchNextPage;
+
+  static FeedItem notice(int id) => FeedItem.fromJson({
     'item_type': 'notice',
-    'id': 1,
+    'id': id,
+    'title': 'Notice $id',
     'latitude': 12.97,
     'longitude': 77.59,
     'created_at': '2026-12-26T00:00:00Z',
   });
+
+  FeedItem get item => notice(1);
 
   @override
   Future<List<FeedItem>> fetchMultiTypeFeed({
@@ -30,7 +38,11 @@ class _RecordingFeedRepository implements FeedRepository {
     int limit = 20,
   }) async {
     calls.add((latitude: latitude, longitude: longitude, cursor: cursor));
-    return cursor == null ? [item] : const [];
+    filters.add(type);
+    if (cursor == null) {
+      return List.generate(limit, (index) => notice(limit - index));
+    }
+    return fetchNextPage == null ? const [] : await fetchNextPage!();
   }
 
   @override
@@ -186,6 +198,20 @@ void main() {
     expect(repository.calls.last.longitude, isNull);
   });
 
+  test('paging still uses the coordinates which produced its cursor', () async {
+    container.read(feedScopeProvider.notifier).state = FeedScope.myWard;
+    await container.read(multiTypeFeedProvider.future);
+
+    location.resolve = () async => (lat: 13.08, lng: 80.27);
+    container.invalidate(feedCoordinatesProvider);
+    await container.read(feedCoordinatesProvider.future);
+    await container.read(multiTypeFeedProvider.notifier).loadMore();
+
+    expect(repository.calls.last.latitude, 12.97);
+    expect(repository.calls.last.longitude, 77.59);
+    expect(repository.calls.last.cursor, repository.item.cursor);
+  });
+
   test('My Ward waits for GPS on entry and refresh and reuses it for paging',
       () async {
     final firstFix = Completer<({double lat, double lng})>();
@@ -224,7 +250,7 @@ void main() {
     expect(location.calls, 2);
   });
 
-  test('My Ward uses the existing fallback only when location fails', () async {
+  test('Nearby Wards waits for a real location and can retry a failed fix', () async {
     final fix = Completer<({double lat, double lng})>();
     location.resolve = () => fix.future;
     container.read(feedScopeProvider.notifier).state = FeedScope.myWard;
@@ -232,10 +258,77 @@ void main() {
 
     await Future<void>.delayed(Duration.zero);
     expect(repository.calls, isEmpty);
+    final unavailable = expectLater(firstPage, throwsA(isA<NearbyFeedLocationUnavailable>()));
     fix.completeError(StateError('Location permission denied'));
-    await firstPage;
+    await unavailable;
+    expect(repository.calls, isEmpty);
 
-    expect(repository.calls.single.latitude, defaultLatitude);
-    expect(repository.calls.single.longitude, defaultLongitude);
+    location.resolve = () async => (lat: 13.08, lng: 80.27);
+    await container.read(multiTypeFeedProvider.notifier).refresh();
+    expect(repository.calls.single.latitude, 13.08);
+    expect(repository.calls.single.longitude, 80.27);
+  });
+
+  test('an in-flight page is requested once and discarded on a scope change', () async {
+    container.read(feedScopeProvider.notifier).state = FeedScope.myWard;
+    container.read(feedFilterProvider.notifier).state = 'notice';
+    await container.read(multiTypeFeedProvider.future);
+    final next = Completer<List<FeedItem>>();
+    repository.fetchNextPage = () => next.future;
+
+    final feed = container.read(multiTypeFeedProvider.notifier);
+    final oldPage = feed.loadMore();
+    await feed.loadMore();
+    expect(repository.calls, hasLength(2));
+    expect(repository.filters, ['notice', 'notice']);
+
+    container.read(feedScopeProvider.notifier).state = FeedScope.allWards;
+    await container.read(multiTypeFeedProvider.future);
+    next.complete([_RecordingFeedRepository.notice(100)]);
+    await oldPage;
+
+    expect(repository.calls.last.latitude, isNull);
+    expect(repository.calls.last.cursor, isNull);
+    expect(container.read(multiTypeFeedProvider).value!.map((item) => item.id), isNot(contains(100)));
+  });
+
+  testWidgets('Home refresh and Load more stay in Nearby Wards', (tester) async {
+    container.read(feedScopeProvider.notifier).state = FeedScope.myWard;
+    container.read(feedFilterProvider.notifier).state = 'notice';
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: FeedScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby wards'), findsOneWidget);
+    expect(repository.calls.single.latitude, 12.97);
+
+    location.resolve = () async => (lat: 13.08, lng: 80.27);
+    await tester.fling(find.byKey(const Key('homeFeedScroll')), const Offset(0, 340), 1000);
+    await tester.pumpAndSettle();
+    expect(repository.calls, hasLength(2));
+    expect(repository.calls.last.latitude, 13.08);
+    expect(repository.calls.last.cursor, isNull);
+
+    final loadMore = find.byKey(const Key('feedLoadMore'));
+    await tester.scrollUntilVisible(
+      loadMore,
+      450,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('homeFeedScroll')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(loadMore);
+    await tester.pumpAndSettle();
+    expect(loadMore.hitTestable(), findsOneWidget);
+    await tester.tap(loadMore);
+    await tester.pumpAndSettle();
+    expect(repository.calls.last.latitude, 13.08);
+    expect(repository.calls.last.cursor, repository.item.cursor);
+    expect(repository.filters, ['notice', 'notice', 'notice']);
+    expect(find.byKey(const Key('endOfFeedState')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
