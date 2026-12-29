@@ -1,6 +1,6 @@
 # AND-10 — Load upcoming Feed and Reels media within a small budget
 
-Status: Ready for review
+Status: Done (PR #24)
 
 ## Summary
 

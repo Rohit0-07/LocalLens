@@ -59,8 +59,8 @@ what the API would return.
 
 ## Signing in as seeded users
 
-All users authenticate via OTP. With the dev config, use `LOCALLENS_OTP_MASTER_CODE`
-(or read the code from the backend log):
+Request an OTP for the seeded account and enter the latest code shown
+in the local backend terminal.
 
 - **Admin**: phone `+919800000001` → open `/api/v1/admin/flagged-issues`.
 - **Ward councillor**: phone `+919800000002` → open the representative dashboard.

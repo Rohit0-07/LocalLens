@@ -61,4 +61,4 @@ the files it points you to.** If a feature you need isn't listed here, ask — d
 ## Seed data cheat-sheet (for debugging)
 
 - Ward 45, Mumbai (fallback coords 19.1136/72.8697). 19 issues covering all 7 categories
-  × statuses. Log in with any phone + OTP `000000`. Admin queue: seed includes flagged items.
+  × statuses. Read the requested development OTP in the backend terminal. Admin queue: seed includes flagged items.

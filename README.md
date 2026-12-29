@@ -34,10 +34,6 @@ LocalLens/
 
 ```sh
 cd backend
-cp .env.example .env
-# For local dev, add one line to backend/.env:
-#   LOCALLENS_OTP_MASTER_CODE=000000
-# That lets you verify OTP with code 000000 for any phone number.
 uv sync
 uv run alembic upgrade head
 uv run python seed.py             # or `make seed`: load demo data + images
@@ -103,7 +99,9 @@ Camera / location / gallery permissions are already declared (`AndroidManifest.x
 4. Compose is camera/gallery enabled; if the backend is unreachable the report is
    queued to the **Offline Outbox** (visible via the tray icon on the feed, or from
    Profile → Outbox).
-5. Sign in: enter any phone number, request OTP, and use code **`000000`**.
+5. Enter a phone number or email and tap **Send OTP**. Read the latest
+   six-digit code in the `make backend` terminal under `Development OTP`.
+   Local sign-in sends no SMS or email. Resending replaces the previous code.
 6. Language/theme: Profile → Settings (English, हिन्दी, मराठी, தமிழ், తెలుగు).
 
 ## Checks
