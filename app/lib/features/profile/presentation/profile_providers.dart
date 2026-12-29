@@ -16,6 +16,69 @@ export '../domain/public_user_profile.dart';
 export '../domain/user_profile.dart';
 export '../domain/user_settings.dart';
 
+final profileCacheClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+final _profileReadsProvider = Provider((ref) {
+  ref.watch(sessionProvider);
+  ref.watch(feedRepositoryProvider);
+  final now = ref.watch(profileCacheClockProvider);
+  return (
+    public: _ProfileReadCache<int, Map<String, dynamic>>(12, now),
+    own: _ProfileReadCache<String?, List<Issue>>(4, now),
+  );
+});
+
+class _ProfileReadCache<K, V> {
+  _ProfileReadCache(this._capacity, this._now);
+
+  static const _freshness = Duration(minutes: 1);
+  final int _capacity;
+  final DateTime Function() _now;
+  final _entries = <K, ({Future<V> value, DateTime? expiresAt})>{};
+
+  Future<V> read(K key, Future<V> Function() fetch) {
+    final existing = _entries.remove(key);
+    if (existing != null &&
+        (existing.expiresAt == null || _now().isBefore(existing.expiresAt!))) {
+      _entries[key] = existing;
+      return existing.value;
+    }
+
+    final future = Future<V>.sync(fetch);
+    _entries[key] = (value: future, expiresAt: null);
+    if (_entries.length > _capacity) _entries.remove(_entries.keys.first);
+    future.then<void>((_) {
+      if (identical(_entries[key]?.value, future)) {
+        _entries[key] = (value: future, expiresAt: _now().add(_freshness));
+      }
+    }, onError: (Object error, StackTrace stack) {
+      if (identical(_entries[key]?.value, future)) _entries.remove(key);
+    });
+    return future;
+  }
+
+  void invalidate(K key) => _entries.remove(key);
+
+  void clear() => _entries.clear();
+}
+
+void invalidateMyIssues(WidgetRef ref) {
+  ref.read(_profileReadsProvider).own.clear();
+  ref.invalidate(myIssuesProvider);
+}
+
+void invalidatePublicProfile(WidgetRef ref, int userId) {
+  ref.read(_profileReadsProvider).public.invalidate(userId);
+  ref.invalidate(_publicProfilePayloadProvider(userId));
+}
+
+final _publicProfilePayloadProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, int>((ref, userId) {
+      final cache = ref.watch(_profileReadsProvider).public;
+      final repository = ref.watch(feedRepositoryProvider);
+      return cache.read(userId, () => repository.fetchPublicUserProfile(userId));
+    });
+
 final userProfileProvider = FutureProvider<UserProfile>((ref) async {
   final session = ref.watch(sessionProvider);
   final config = ref.watch(appConfigProvider);
@@ -57,7 +120,7 @@ final userProfileProvider = FutureProvider<UserProfile>((ref) async {
 final myIssuesFilterProvider = StateProvider<String>((ref) => 'all');
 
 /// Fetches issues reported by the currently authenticated user
-final myIssuesProvider = FutureProvider<List<Issue>>((ref) async {
+final myIssuesProvider = FutureProvider.autoDispose<List<Issue>>((ref) async {
   final session = ref.watch(sessionProvider);
   final feedRepo = ref.watch(feedRepositoryProvider);
   final filter = ref.watch(myIssuesFilterProvider);
@@ -123,7 +186,8 @@ final myIssuesProvider = FutureProvider<List<Issue>>((ref) async {
   }
 
   final statusParam = (filter == 'all' || filter == 'active') ? null : filter;
-  final issues = await feedRepo.fetchUserIssues(status: statusParam);
+  final cache = ref.watch(_profileReadsProvider).own;
+  final issues = await cache.read(statusParam, () => feedRepo.fetchUserIssues(status: statusParam));
   if (filter == 'active') {
     return issues.where((i) => i.status != 'resolved').toList();
   } else if (filter == 'resolved') {
@@ -134,9 +198,8 @@ final myIssuesProvider = FutureProvider<List<Issue>>((ref) async {
 
 /// Fetches public profile for any user ID
 final publicProfileProvider =
-    FutureProvider.family<PublicUserProfile, int>((ref, userId) async {
+    FutureProvider.autoDispose.family<PublicUserProfile, int>((ref, userId) async {
   final config = ref.watch(appConfigProvider);
-  final feedRepo = ref.watch(feedRepositoryProvider);
 
   if (config.useMockAuth) {
     return PublicUserProfile(
@@ -185,7 +248,7 @@ final publicProfileProvider =
   }
 
   try {
-    final raw = await feedRepo.fetchPublicUserProfile(userId);
+    final raw = await ref.watch(_publicProfilePayloadProvider(userId).future);
     return PublicUserProfile.fromJson(raw);
   } catch (_) {
     return PublicUserProfile(
@@ -199,9 +262,8 @@ final publicProfileProvider =
 
 /// Fetches public issues reported by a specific user ID
 final publicUserIssuesProvider =
-    FutureProvider.family<List<Issue>, int>((ref, userId) async {
+    FutureProvider.autoDispose.family<List<Issue>, int>((ref, userId) async {
   final config = ref.watch(appConfigProvider);
-  final feedRepo = ref.watch(feedRepositoryProvider);
 
   if (config.useMockAuth) {
     return [
@@ -240,7 +302,9 @@ final publicUserIssuesProvider =
   }
 
   try {
-    return await feedRepo.fetchUserIssues(userId: userId);
+    final raw = await ref.watch(_publicProfilePayloadProvider(userId).future);
+    final issues = raw['public_issues'] as List<dynamic>? ?? const [];
+    return issues.map((item) => Issue.fromJson(item as Map<String, Object?>)).toList(growable: false);
   } catch (_) {
     return const [];
   }

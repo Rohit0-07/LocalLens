@@ -24,11 +24,17 @@ class _FixedSessionController extends SessionController {
 
   @override
   Session? build() => session;
+
+  void useAccount(int id) {
+    state = Session(accessToken: 'token-$id', userId: id);
+  }
 }
 
 class FakeFeedRepositoryForProfile implements FeedRepository {
   final List<Issue> issues;
   final Map<String, dynamic> publicProfileMap;
+  final ownIssueRequests = <String?>[];
+  int publicRequests = 0;
 
   FakeFeedRepositoryForProfile({
     this.issues = const [],
@@ -37,6 +43,7 @@ class FakeFeedRepositoryForProfile implements FeedRepository {
 
   @override
   Future<List<Issue>> fetchUserIssues({int? userId, String? status}) async {
+    if (userId == null) ownIssueRequests.add(status);
     if (status == 'resolved') {
       return issues.where((i) => i.status == 'resolved').toList();
     } else if (status == 'active') {
@@ -47,6 +54,7 @@ class FakeFeedRepositoryForProfile implements FeedRepository {
 
   @override
   Future<Map<String, dynamic>> fetchPublicUserProfile(int userId) async {
+    publicRequests++;
     if (publicProfileMap.isNotEmpty) return publicProfileMap;
     return {
       'user_id': userId,
@@ -61,6 +69,7 @@ class FakeFeedRepositoryForProfile implements FeedRepository {
       'issues_reported': 8,
       'verified_resolutions': 6,
       'upvotes_received': 92,
+      'public_issues': issues.map((issue) => issue.toJson()).toList(),
       'badges': [
         {
           'key': 'first_report',
@@ -292,6 +301,7 @@ void main() {
 
         expect(find.byKey(const Key('userIssueItem_101')), findsOneWidget);
         expect(find.byKey(const Key('userIssueItem_103')), findsOneWidget);
+        expect(fakeFeedRepo.ownIssueRequests, [null, 'resolved']);
       },
     );
 
@@ -380,6 +390,7 @@ void main() {
         expect(find.text('Public Reported Issues'), findsOneWidget);
         expect(find.byKey(const Key('publicIssueItem_101')), findsOneWidget);
         expect(find.byKey(const Key('publicIssueItem_102')), findsOneWidget);
+        expect(fakeFeedRepo.publicRequests, 1);
 
         // Tap issue on public profile
         await tester.tap(find.byKey(const Key('publicIssueItem_101')));
@@ -388,6 +399,45 @@ void main() {
         expect(find.text('IssueDetail:101'), findsOneWidget);
       },
     );
+
+    testWidgets('public read is reused until refresh, expiry, or account change', (tester) async {
+      var now = DateTime.utc(2026, 12, 29);
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      await tester.pumpWidget(createTestApp(
+        extraOverrides: [profileCacheClockProvider.overrideWithValue(() => now)],
+        child: ValueListenableBuilder<bool>(
+          valueListenable: visible,
+          builder: (_, show, _) => show
+              ? const PublicProfileScreen(userId: 42)
+              : const SizedBox.shrink(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(fakeFeedRepo.publicRequests, 1);
+
+      Future<void> reopen() async {
+        visible.value = false;
+        await tester.pumpAndSettle();
+        visible.value = true;
+        await tester.pumpAndSettle();
+      }
+
+      await reopen();
+      expect(fakeFeedRepo.publicRequests, 1);
+      final element = tester.element(find.byType(PublicProfileScreen));
+      final container = ProviderScope.containerOf(element);
+      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pumpAndSettle();
+      expect(fakeFeedRepo.publicRequests, 2);
+      now = now.add(const Duration(minutes: 1));
+      await reopen();
+      expect(fakeFeedRepo.publicRequests, 3);
+
+      (container.read(sessionProvider.notifier) as _FixedSessionController).useAccount(99);
+      await tester.pumpAndSettle();
+      expect(fakeFeedRepo.publicRequests, 4);
+    });
 
     testWidgets('Tapping reporter in IssueCard navigates to PublicProfile', (
       WidgetTester tester,

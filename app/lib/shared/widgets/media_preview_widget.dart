@@ -404,8 +404,13 @@ class _MediaThumbnail extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    Widget imageWidget = Image.network(
-      resolveMediaUrl(context, item.url),
+    Widget imageWidget = Image(
+      image: ResizeImage(
+        NetworkImage(resolveMediaUrl(context, item.url)),
+        width: 1024,
+        height: 1024,
+        policy: ResizeImagePolicy.fit,
+      ),
       fit: fit,
       width: double.infinity,
       height: double.infinity,
