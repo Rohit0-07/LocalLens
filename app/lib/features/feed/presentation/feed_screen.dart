@@ -26,6 +26,7 @@ class FeedScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final feedAsync = ref.watch(multiTypeFeedProvider);
+    final feed = ref.read(multiTypeFeedProvider.notifier);
     final selectedFilter = ref.watch(feedFilterProvider);
     final selectedScope = ref.watch(feedScopeProvider);
     final pendingOutboxCount = ref.watch(offlineOutboxProvider).pendingCount;
@@ -249,9 +250,13 @@ class FeedScreen extends ConsumerWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: FeedEmptyState(
-                      icon: Icons.cloud_off_outlined,
+                      icon: error is NearbyFeedLocationUnavailable
+                          ? Icons.location_off_outlined
+                          : Icons.cloud_off_outlined,
                       title: 'Unavailable',
-                      message: 'Feed unavailable',
+                      message: error is NearbyFeedLocationUnavailable
+                          ? context.tr('location_unavailable')
+                          : 'Feed unavailable',
                       actionLabel: 'Retry',
                       onAction: () =>
                           ref.read(multiTypeFeedProvider.notifier).refresh(),
@@ -276,7 +281,13 @@ class FeedScreen extends ConsumerWidget {
                               const SizedBox(height: 16),
                           itemBuilder: (context, index) {
                             if (index == items.length) {
-                              return _buildEndOfFeedWidget(context);
+                              if (feedAsync.isLoading) return const SizedBox.shrink();
+                              return feed.canLoadMore
+                                  ? _FeedLoadMore(
+                                      key: ValueKey(items.last.cursor),
+                                      onLoad: feed.loadMore,
+                                    )
+                                  : _buildEndOfFeedWidget(context);
                             }
                             final item = items[index];
                             switch (item.itemType) {
@@ -453,6 +464,51 @@ class FeedScreen extends ConsumerWidget {
             textAlign: TextAlign.center,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FeedLoadMore extends StatefulWidget {
+  const _FeedLoadMore({super.key, required this.onLoad});
+
+  final Future<void> Function() onLoad;
+
+  @override
+  State<_FeedLoadMore> createState() => _FeedLoadMoreState();
+}
+
+class _FeedLoadMoreState extends State<_FeedLoadMore> {
+  bool _loading = false;
+  bool _failed = false;
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    var failed = false;
+    try {
+      await widget.onLoad();
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _failed = failed;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: OutlinedButton(
+        key: const Key('feedLoadMore'),
+        onPressed: _loading ? null : _load,
+        child: _loading
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Text(context.tr(_failed ? 'action_retry' : 'feed_load_more')),
       ),
     );
   }
