@@ -38,10 +38,16 @@ uv run alembic upgrade head
 
 ## Configuration
 
-Copies of `.env.example` become `.env`; every setting is overridable via
-environment variables prefixed `LOCALLENS_`. Dev defaults are safe for local
-work: SQLite file database, no SMS provider (OTP is logged to the console
-outside production), `OTP_MASTER_CODE=000000` can be set for end-to-end testing.
+Configure settings in `backend/.env` or with `LOCALLENS_` environment variables.
+With `LOCALLENS_ENVIRONMENT=development` (the default), request a phone or email
+OTP and read the latest six-digit code in the backend terminal. The INFO log
+identifies the channel and omits the recipient. Resending replaces the code.
+No SMS or email is sent. Other environments do not log codes.
+
+Only automated tests running with `LOCALLENS_ENVIRONMENT=test` can use
+`LOCALLENS_OTP_MASTER_CODE`. Development ignores old overrides. Production
+rejects them at startup and requires a delivery provider before OTP login
+can be offered.
 
 `DATABASE_URL` (without prefix) is also honored as an alias for
 `LOCALLENS_DATABASE_URL` — set by most PaaS providers (Heroku, Supabase,
@@ -83,7 +89,7 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers
 ```
 
-Local dev stays `sqlite+aiosqlite:///./locallens.db` with `OTP_MASTER_CODE=000000`.
+Local dev stays `sqlite+aiosqlite:///./locallens.db`.
 Migrations: `make backend` runs `alembic upgrade head` automatically before
 `uvicorn --reload`; in production the Docker `CMD` does the same.
 

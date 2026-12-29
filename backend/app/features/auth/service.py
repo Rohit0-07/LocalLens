@@ -63,8 +63,8 @@ async def request_otp(session: AsyncSession, settings: Settings, phone: str) -> 
         )
     )
     await session.commit()
-    if settings.environment != "production":
-        logger.debug("otp for %s is %s", phone, code)
+    if settings.environment == "development":
+        logger.info("Development OTP (phone) %s", code)
 
 
 async def _default_username(
@@ -143,8 +143,8 @@ async def request_email_otp(session: AsyncSession, settings: Settings, email: st
         )
     )
     await session.commit()
-    if settings.environment != "production":
-        logger.debug("otp for %s is %s", email, code)
+    if settings.environment == "development":
+        logger.info("Development OTP (email) %s", code)
 
 
 async def verify_email_otp(

@@ -48,6 +48,9 @@ async def app_error_handler(request: Request, exc: Exception) -> JSONResponse:
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Pydantic errors can include the submitted code or even the entire body.
+    if request.url.path.endswith(("/auth/otp/verify", "/auth/verify-otp", "/auth/email/verify-otp")):
+        return JSONResponse(status_code=422, content={"detail": "Invalid OTP verification request"})
     if "/geo/" in request.url.path:
         detail = "; ".join(
             f"{'.'.join(str(loc) for loc in error.get('loc', ()))}: "

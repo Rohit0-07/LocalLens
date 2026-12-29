@@ -42,6 +42,9 @@ def test_production_accepts_strong_secrets_and_no_master_otp() -> None:
     assert settings.environment == "production"
 
 
-def test_development_allows_defaults_and_master_otp() -> None:
-    settings = Settings(environment="development", otp_master_code="000000")
-    assert settings.environment == "development"
+def test_development_generates_codes_even_with_a_legacy_override(monkeypatch) -> None:
+    assert Settings(environment="development", otp_master_code=None).otp_master_code is None
+    monkeypatch.setenv("LOCALLENS_OTP_MASTER_CODE", "000000")
+    assert Settings(environment="development").otp_master_code is None
+    assert Settings(environment="staging").otp_master_code is None
+    assert Settings(environment="test").otp_master_code == "000000"

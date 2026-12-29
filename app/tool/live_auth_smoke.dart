@@ -1,4 +1,6 @@
 // ignore_for_file: avoid_print
+import 'dart:io';
+
 import 'package:local_lens/core/network/api_client.dart';
 import 'package:local_lens/features/auth/data/auth_api.dart';
 
@@ -17,8 +19,12 @@ Future<void> main() async {
   await api.requestOtp('+919876543210');
   print('OTP REQUEST OK');
 
-  // 3. Verify with master code 000000
-  final session = await api.verifyOtp(phone: '+919876543210', code: '000000');
+  stdout.write('Enter the phone OTP from the local backend terminal: ');
+  final code = stdin.readLineSync()?.trim();
+  if (code == null || !RegExp(r'^\d{6}$').hasMatch(code)) {
+    throw const FormatException('Expected a six-digit OTP.');
+  }
+  final session = await api.verifyOtp(phone: '+919876543210', code: code);
   print(
     'OTP VERIFY OK -> userId=${session.userId} '
     'anonId=${session.anonId} tokenLen=${session.accessToken.length}',
