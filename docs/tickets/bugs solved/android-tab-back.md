@@ -1,6 +1,6 @@
 # AND-03 — Restore tab history with Android Back
 
-Status: Ready for review
+Status: Done (merged in PR #17)
 
 ## Summary
 

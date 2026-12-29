@@ -10,7 +10,9 @@ import '../../../core/utils/media_url.dart';
 import '../../../core/utils/relative_time.dart';
 import '../../../core/utils/string_formatters.dart';
 import '../../feed/domain/issue.dart';
-import '../presentation/reels_providers.dart';
+import '../../feed/presentation/feed_providers.dart';
+import '../../issue_detail/presentation/widgets/comments_section.dart';
+import 'reels_providers.dart';
 
 /// Instagram-Reels-style vertical, full-screen, infinitely scrolling feed of
 /// issues that carry photos. Swipe up to move through each civic "reel".
@@ -24,6 +26,33 @@ class ReelsScreen extends ConsumerStatefulWidget {
 class _ReelsScreenState extends ConsumerState<ReelsScreen> {
   final PageController _pageController = PageController();
   bool _showHeader = true;
+  final _pendingLikes = <int>{};
+
+  Future<void> _toggleLike(Issue issue) async {
+    if (_pendingLikes.contains(issue.id)) return;
+    setState(() => _pendingLikes.add(issue.id));
+    try {
+      final coords = await ref.read(voterLocationProvider)();
+      if (!mounted) return;
+      if (coords == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr('location_unavailable'))),
+        );
+        return;
+      }
+      await ref
+          .read(reelsProvider.notifier)
+          .toggleUpvote(issue, coords.lat, coords.lng);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(upvoteErrorMessage(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _pendingLikes.remove(issue.id));
+    }
+  }
 
   @override
   void dispose() {
@@ -63,8 +92,11 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.cloud_off_rounded,
-                  color: Colors.white54, size: 48),
+              const Icon(
+                Icons.cloud_off_rounded,
+                color: Colors.white54,
+                size: 48,
+              ),
               const SizedBox(height: 12),
               const Text(
                 'Reels are unavailable right now',
@@ -72,8 +104,7 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
               ),
               const SizedBox(height: 12),
               FilledButton.tonal(
-                onPressed: () =>
-                    ref.read(reelsProvider.notifier).refresh(),
+                onPressed: () => ref.read(reelsProvider.notifier).refresh(),
                 child: Text(context.tr('action_retry')),
               ),
             ],
@@ -85,8 +116,11 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.photo_library_outlined,
-                      color: Colors.white54, size: 48),
+                  const Icon(
+                    Icons.photo_library_outlined,
+                    color: Colors.white54,
+                    size: 48,
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'No reels yet — upload photos with an issue to see them here',
@@ -114,7 +148,12 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
                   onPageChanged: (index) => _maybeLoadMore(index, state),
                   itemBuilder: (context, index) {
                     final issue = state.items[index].issue!;
-                    return _ReelPage(issue: issue, index: index);
+                    return _ReelPage(
+                      issue: issue,
+                      onLike: _pendingLikes.contains(issue.id)
+                          ? null
+                          : () => _toggleLike(issue),
+                    );
                   },
                 ),
                 // Header — hide on scroll down, show on scroll up
@@ -154,8 +193,10 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
                         const Spacer(),
                         IconButton(
                           key: const Key('reelsRefreshButton'),
-                          icon: const Icon(Icons.refresh_rounded,
-                              color: Colors.white70),
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            color: Colors.white70,
+                          ),
                           onPressed: () =>
                               ref.read(reelsProvider.notifier).refresh(),
                         ),
@@ -174,15 +215,14 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
 
 /// A single full-screen reel: media up top, issue details overlaid bottom.
 class _ReelPage extends StatelessWidget {
-  const _ReelPage({required this.issue, required this.index});
+  const _ReelPage({required this.issue, required this.onLike});
 
   final Issue issue;
-  final int index;
+  final VoidCallback? onLike;
 
   @override
   Widget build(BuildContext context) {
-    final mediaUrl =
-        issue.mediaUrls.isNotEmpty ? issue.mediaUrls.first : null;
+    final mediaUrl = issue.mediaUrls.isNotEmpty ? issue.mediaUrls.first : null;
 
     return GestureDetector(
       onTap: () => context.push(RoutePaths.issueDetailFor(issue.id)),
@@ -223,7 +263,9 @@ class _ReelPage extends StatelessWidget {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.categorySurfaceFor(
                           issue.category,
@@ -242,11 +284,15 @@ class _ReelPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      '${issue.ward} • ${formatRelativeTime(issue.createdAt)}',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
+                    Expanded(
+                      child: Text(
+                        '${issue.ward} • ${formatRelativeTime(issue.createdAt)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ],
@@ -275,54 +321,72 @@ class _ReelPage extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(Icons.person_outline,
-                        color: Colors.white70, size: 14),
-                    const SizedBox(width: 4),
-                    Text(
-                      issue.reporterLabel,
-                      style: const TextStyle(
-                          color: Colors.white, fontSize: 12),
+                    const Icon(
+                      Icons.person_outline,
+                      color: Colors.white70,
+                      size: 14,
                     ),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.thumb_up_outlined,
-                        color: Colors.white70, size: 14),
                     const SizedBox(width: 4),
-                    Text(
-                      '${issue.upvotesCount}',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    Flexible(
+                      child: Text(
+                        issue.reporterLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
-                    const Spacer(),
-                    const Icon(Icons.swipe_up_rounded,
-                        color: Colors.white54, size: 20),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  children: [
+                    Semantics(
+                      selected: issue.hasUpvoted,
+                      child: FilledButton.icon(
+                        key: const Key('reelLike'),
+                        style: _actionStyle(
+                          issue.hasUpvoted
+                              ? AppColors.brand
+                              : _actionBackground,
+                        ),
+                        onPressed: onLike,
+                        icon: Icon(
+                          issue.hasUpvoted
+                              ? Icons.thumb_up_rounded
+                              : Icons.thumb_up_outlined,
+                        ),
+                        label: Text(context.tr('reels_like')),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      key: const Key('reelComment'),
+                      style: _actionStyle(_actionBackground),
+                      onPressed: () => showIssueComments(context, issue),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      label: Text(context.tr('action_comment')),
+                    ),
                   ],
                 ),
               ],
-            ),
-          ),
-          // Index chip
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 60,
-            right: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${index + 1}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  static const _actionBackground = Color(0xFF20242B);
+
+  ButtonStyle _actionStyle(Color background) => FilledButton.styleFrom(
+    minimumSize: const Size(48, 48),
+    backgroundColor: background,
+    foregroundColor: Colors.white,
+  );
 
   Widget _buildPlaceholder(BuildContext context) {
     return Container(

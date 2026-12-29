@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feed/domain/feed_item.dart';
 import '../../feed/domain/feed_repository.dart';
+import '../../feed/domain/issue.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../../geo/presentation/providers/geo_providers.dart';
 
@@ -36,8 +37,9 @@ class ReelsState {
   }
 }
 
-final reelsProvider =
-    AsyncNotifierProvider<ReelsController, ReelsState>(ReelsController.new);
+final reelsProvider = AsyncNotifierProvider<ReelsController, ReelsState>(
+  ReelsController.new,
+);
 
 class ReelsController extends AsyncNotifier<ReelsState> {
   FeedRepository get _repo => ref.read(feedRepositoryProvider);
@@ -65,9 +67,12 @@ class ReelsController extends AsyncNotifier<ReelsState> {
       cursor: cursor,
       limit: 10,
     );
-    final mediaItems =
-        items.where((i) => i.issue?.mediaUrls.isNotEmpty ?? false).toList();
-    final last = mediaItems.isNotEmpty ? mediaItems.last : (items.isNotEmpty ? items.last : null);
+    final mediaItems = items
+        .where((i) => i.issue?.mediaUrls.isNotEmpty ?? false)
+        .toList();
+    final last = mediaItems.isNotEmpty
+        ? mediaItems.last
+        : (items.isNotEmpty ? items.last : null);
     final nextCursor = last?.issue?.createdAt.toUtc().toIso8601String();
     // Guard against cursor stalls: if the page advanced nowhere (empty page or
     // a last item sharing the incoming cursor), stop instead of looping/sticking.
@@ -84,6 +89,38 @@ class ReelsController extends AsyncNotifier<ReelsState> {
     state = await AsyncValue.guard(_fetchPage);
   }
 
+  Future<void> toggleUpvote(
+    Issue issue,
+    double latitude,
+    double longitude,
+  ) async {
+    final updated = await _repo.toggleUpvote(
+      issue.id,
+      latitude: latitude,
+      longitude: longitude,
+      currentlyUpvoted: issue.hasUpvoted,
+    );
+    final current = state.asData?.value;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        items: [
+          for (final item in current.items)
+            if (item.issue?.id == issue.id)
+              FeedItem(
+                itemType: item.itemType,
+                issue: item.issue!.copyWith(
+                  hasUpvoted: updated.hasUpvoted,
+                  upvotesCount: updated.upvotesCount,
+                ),
+              )
+            else
+              item,
+        ],
+      ),
+    );
+  }
+
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || !current.hasMore || current.isLoadingMore) return;
@@ -91,15 +128,26 @@ class ReelsController extends AsyncNotifier<ReelsState> {
     state = AsyncData(current.copyWith(isLoadingMore: true));
     try {
       final next = await _fetchPage(cursor: current.cursor);
+      final latest = state.asData?.value;
+      if (latest == null ||
+          !latest.isLoadingMore ||
+          latest.cursor != current.cursor) {
+        return;
+      }
       final merged = ReelsState(
-        items: [...current.items, ...next.items],
+        items: [...latest.items, ...next.items],
         cursor: next.cursor ?? current.cursor,
         hasMore: next.hasMore,
         isLoadingMore: false,
       );
       state = AsyncData(merged);
     } catch (_) {
-      state = AsyncData(current.copyWith(isLoadingMore: false));
+      final latest = state.asData?.value;
+      if (latest != null &&
+          latest.isLoadingMore &&
+          latest.cursor == current.cursor) {
+        state = AsyncData(latest.copyWith(isLoadingMore: false));
+      }
     }
   }
 }

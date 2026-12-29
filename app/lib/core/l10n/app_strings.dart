@@ -260,6 +260,13 @@ class AppStrings {
       'ta': 'ஆதரவு',
       'te': 'అప్‌వోట్',
     },
+    'reels_like': {
+      'en': 'Like',
+      'hi': 'पसंद',
+      'mr': 'आवडले',
+      'ta': 'விருப்பம்',
+      'te': 'నచ్చింది',
+    },
     'action_comment': {
       'en': 'Comment',
       'hi': 'टिप्पणी',
