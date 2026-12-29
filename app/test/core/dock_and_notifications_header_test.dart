@@ -41,14 +41,17 @@ class FakeAuthRepoForDock implements AuthRepository {
 }
 
 void main() {
-  Future<void> pumpDock(WidgetTester tester) async {
+  Future<void> pumpDock(
+    WidgetTester tester, {
+    FakeMultiTypeFeedRepository? feedRepository,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           localStoreProvider.overrideWithValue(FakeLocalStoreForDock()),
           authRepositoryProvider.overrideWithValue(FakeAuthRepoForDock()),
           feedRepositoryProvider.overrideWithValue(
-            FakeMultiTypeFeedRepository(items: []),
+            feedRepository ?? FakeMultiTypeFeedRepository(items: []),
           ),
           unreadNotificationCountProvider.overrideWith((ref) => 3),
         ],
@@ -61,6 +64,54 @@ void main() {
   }
 
   group('Social Dock 5-Icon & Top Header Notifications Tests', () {
+    testWidgets('Back closes overlays and restores visited tabs in order', (
+      tester,
+    ) async {
+      final feed = FakeMultiTypeFeedRepository(items: []);
+      await pumpDock(tester, feedRepository: feed);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LocalLensApp)),
+      );
+      final router = container.read(routerProvider);
+
+      Future<void> settleNavigation() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
+
+      container.read(feedFilterProvider.notifier).state = 'win';
+      await settleNavigation();
+      final feedRequests = feed.fetchCount;
+
+      for (final index in [3, 1]) {
+        await tester.tap(find.byKey(Key('dockTab$index')));
+        await settleNavigation();
+      }
+      await tester.drag(
+        find.byKey(const Key('createDockButton')),
+        const Offset(-150, 0),
+      );
+      await settleNavigation();
+      expect(router.state.matchedLocation, RoutePaths.reels);
+
+      await tester.tap(find.byKey(const Key('createDockButton')));
+      await settleNavigation();
+      expect(find.byKey(const Key('createSheetReportIssue')), findsOneWidget);
+      expect(await router.routerDelegate.popRoute(), isTrue);
+      await settleNavigation();
+      expect(find.byKey(const Key('createSheetReportIssue')), findsNothing);
+      expect(router.state.matchedLocation, RoutePaths.reels);
+
+      for (final route in [RoutePaths.map, RoutePaths.profile, RoutePaths.feed]) {
+        expect(await router.routerDelegate.popRoute(), isTrue);
+        await settleNavigation();
+        expect(router.state.matchedLocation, route);
+      }
+      expect(container.read(feedFilterProvider), 'win');
+      expect(feed.fetchCount, feedRequests);
+      expect(await router.routerDelegate.popRoute(), isFalse);
+    });
+
     testWidgets('Renders 5 bottom dock tabs with centered create button and top notification bell with badge', (tester) async {
       await pumpDock(tester);
 
