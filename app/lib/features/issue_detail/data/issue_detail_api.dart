@@ -8,6 +8,7 @@ class Comment {
   final int issueId;
   final dynamic parentId;
   final String anonId;
+  final String? authorDisplayName;
   final String content;
   final DateTime createdAt;
   final bool isAuthor;
@@ -19,12 +20,15 @@ class Comment {
     required this.issueId,
     this.parentId,
     required this.anonId,
+    this.authorDisplayName,
     required this.content,
     required this.createdAt,
     required this.isAuthor,
     this.replies = const [],
     this.userId,
   });
+
+  String get authorLabel => authorDisplayName ?? anonId;
 
   factory Comment.fromJson(Map<String, dynamic> json) {
     return Comment(
@@ -34,6 +38,7 @@ class Comment {
           : int.parse(json['issue_id'].toString()),
       parentId: json['parent_id'],
       anonId: json['anon_id'] as String? ?? 'anon_user',
+      authorDisplayName: json['author_display_name'] as String?,
       content: json['content'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
       isAuthor: json['is_author'] as bool? ?? false,
@@ -50,7 +55,8 @@ class Comment {
       'id': id,
       'issue_id': issueId,
       'parent_id': parentId,
-      'anon_id': anonId,
+      'anon_id': authorDisplayName == null ? anonId : null,
+      if (authorDisplayName != null) 'author_display_name': authorDisplayName,
       'content': content,
       'created_at': createdAt.toIso8601String(),
       'is_author': isAuthor,
@@ -73,10 +79,12 @@ class Comment {
       issueId: issueId ?? this.issueId,
       parentId: parentId ?? this.parentId,
       anonId: anonId ?? this.anonId,
+      authorDisplayName: authorDisplayName,
       content: content ?? this.content,
       createdAt: createdAt ?? this.createdAt,
       isAuthor: isAuthor ?? this.isAuthor,
       replies: replies ?? this.replies,
+      userId: userId,
     );
   }
 }
@@ -97,11 +105,15 @@ class IssueDetailApi {
         .toList();
   }
 
-  Future<Comment> postComment(int issueId, String content, {dynamic parentId}) async {
+  Future<Comment> postComment(int issueId, String content, {
+    dynamic parentId,
+    bool showDisplayName = false,
+  }) async {
     final data = await _client.postJson(
       '/issues/$issueId/comments',
       body: {
         'content': content,
+        if (showDisplayName) 'show_display_name': true,
         if (parentId != null) 'parent_id': parentId.toString(),
       },
     );

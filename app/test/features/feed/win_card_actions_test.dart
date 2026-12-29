@@ -42,7 +42,7 @@ class _FakeIssueDetailApi implements IssueDetailApi {
 
   @override
   Future<Comment> postComment(int issueId, String content,
-      {dynamic parentId}) async {
+      {dynamic parentId, bool showDisplayName = false}) async {
     return Comment(
       id: 2,
       issueId: issueId,

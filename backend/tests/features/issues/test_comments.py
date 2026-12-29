@@ -54,6 +54,63 @@ async def test_post_top_level_comment_success(
     assert data.get("replies") == []
 
 
+async def test_comment_identity_follows_explicit_choice_for_anonymous_report(
+    client: AsyncClient, auth_headers: dict[str, str], create_user_headers
+) -> None:
+    issue = await _create_issue(client, auth_headers, is_anonymous=True)
+    path = f"/api/v1/issues/{issue['id']}"
+    profile = await client.patch(
+        "/api/v1/auth/me", json={"display_name": "Mumbai Resident"}, headers=auth_headers
+    )
+    assert profile.status_code == 200, profile.text
+
+    anonymous = await client.post(
+        f"{path}/comments", json={"content": "Anonymous parent"}, headers=auth_headers
+    )
+    assert anonymous.status_code == 201, anonymous.text
+    parent = anonymous.json()
+    assert parent["anon_id"]
+    assert parent["author_display_name"] is None
+
+    named = await client.post(
+        f"{path}/comments",
+        json={
+            "content": "Named reply",
+            "parent_id": parent["id"],
+            "show_display_name": True,
+            "author_display_name": "Untrusted client name",
+        },
+        headers=auth_headers,
+    )
+    assert named.status_code == 201, named.text
+    assert named.json()["author_display_name"] == "Mumbai Resident"
+    assert named.json()["anon_id"] is None
+
+    viewer = await create_user_headers("+919876543229")
+    unnamed = await client.post(
+        f"{path}/comments",
+        json={"content": "I have no display name", "show_display_name": True},
+        headers=viewer,
+    )
+    assert unnamed.status_code == 201
+    assert unnamed.json()["anon_id"]
+    assert unnamed.json()["author_display_name"] is None
+
+    result = await client.get(f"{path}/comments", headers=viewer)
+    assert result.status_code == 200
+    thread = next(item for item in result.json() if item["id"] == parent["id"])
+    assert thread["anon_id"] == parent["anon_id"]
+    assert thread["author_display_name"] is None
+    reply = thread["replies"][0]
+    assert reply["author_display_name"] == "Mumbai Resident"
+    assert reply["anon_id"] is None
+    assert not reply["is_author"]
+    assert "author_id" not in reply and "user_id" not in reply
+    report = (await client.get(path, headers=viewer)).json()
+    assert report["is_anonymous"] is True
+    assert report.get("reporter_name") is None
+
+
 async def test_post_reply_comment_success(
     client: AsyncClient, auth_headers: dict[str, str], create_user_headers
 ) -> None:

@@ -1,6 +1,6 @@
 # AND-05 — Combine rapid Like taps and sync the final choice
 
-Status: Ready for review
+Status: Done (merged in PR #19)
 
 ## Summary
 

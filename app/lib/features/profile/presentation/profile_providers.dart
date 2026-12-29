@@ -250,23 +250,30 @@ final publicUserIssuesProvider =
 final userSettingsProvider =
     StateNotifierProvider<UserSettingsNotifier, UserSettings>((ref) {
   final store = ref.watch(localStoreProvider);
-  return UserSettingsNotifier(store);
+  final userId = ref.watch(sessionProvider.select((session) => session?.userId));
+  return UserSettingsNotifier(store, userId);
 });
 
 class UserSettingsNotifier extends StateNotifier<UserSettings> {
   final LocalStore _store;
+  final String? _displayNameKey;
 
-  UserSettingsNotifier(this._store) : super(const UserSettings()) {
+  UserSettingsNotifier(this._store, Object? userId)
+      : _displayNameKey = userId == null ? null : 'show_comment_display_name:$userId',
+        super(const UserSettings()) {
     _load();
   }
 
   void _load() {
     try {
       final raw = _store.getString('user_settings_json');
-      if (raw != null) {
-        final map = jsonDecode(raw) as Map<String, dynamic>;
-        state = UserSettings.fromJson(map);
-      }
+      final settings = raw == null
+          ? const UserSettings()
+          : UserSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      final key = _displayNameKey;
+      state = settings.copyWith(
+        showDisplayName: key != null && _store.getString(key) == 'true',
+      );
     } catch (_) {}
   }
 
@@ -307,10 +314,19 @@ class UserSettingsNotifier extends StateNotifier<UserSettings> {
       _save(state.copyWith(syncWorkerIntervalMinutes: minutes));
   Future<void> setProfileAlias(String alias) =>
       _save(state.copyWith(profileAlias: alias));
-  Future<void> setShowDisplayName(bool val) =>
-      _save(state.copyWith(showDisplayName: val));
+  Future<void> setShowDisplayName(bool val) async {
+    final key = _displayNameKey;
+    if (key == null) return;
+    await Future.wait([
+      _save(state.copyWith(showDisplayName: val)),
+      _store.setString(key, val.toString()),
+    ]);
+  }
   Future<void> clearOfflineCache() =>
       _save(state.copyWith(offlineCacheSizeMb: 0.0));
 
-  Future<void> resetToDefaults() => _save(const UserSettings());
+  Future<void> resetToDefaults() async {
+    await setShowDisplayName(false);
+    await _save(const UserSettings());
+  }
 }

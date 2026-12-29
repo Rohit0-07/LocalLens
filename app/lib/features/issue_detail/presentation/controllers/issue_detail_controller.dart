@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/issue_detail_api.dart';
+import '../../../profile/presentation/profile_providers.dart';
 
 final commentsProvider =
     AsyncNotifierProvider.family<CommentsController, List<Comment>, int>(
@@ -19,7 +20,10 @@ class CommentsController extends FamilyAsyncNotifier<List<Comment>, int> {
   /// placeholder) instead of guessing an id/anonId.
   Future<Comment> postComment(String content, {dynamic parentId}) async {
     final api = ref.read(issueDetailApiProvider);
-    final created = await api.postComment(arg, content, parentId: parentId);
+    final created = await api.postComment(
+      arg, content, parentId: parentId,
+      showDisplayName: ref.read(userSettingsProvider).showDisplayName,
+    );
     state = await AsyncValue.guard(() => api.getComments(arg));
     return created;
   }

@@ -252,6 +252,7 @@ TOXIC_KEYWORDS = {
 
 
 class CommentCreate(BaseModel):
+    show_display_name: bool = False
     content: str = Field(min_length=1, max_length=500)
     parent_id: str | None = None
 
@@ -276,7 +277,8 @@ class CommentResponse(BaseModel):
     id: str
     issue_id: int
     parent_id: str | None = None
-    anon_id: str
+    anon_id: str | None
+    author_display_name: str | None = None
     content: str
     created_at: UTCDateTime
     is_author: bool = False
