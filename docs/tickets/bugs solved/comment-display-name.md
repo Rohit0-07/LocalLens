@@ -1,6 +1,6 @@
 # AND-06 — Respect profile identity choice in comments
 
-Status: Ready for review
+Status: Done (merged in PR #20)
 
 ## Summary
 

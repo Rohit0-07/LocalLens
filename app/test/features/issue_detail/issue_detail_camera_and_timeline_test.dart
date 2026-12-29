@@ -1,8 +1,10 @@
-import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_lens/core/utils/media_url.dart';
 import 'package:local_lens/features/compose/data/media_service.dart';
 import 'package:local_lens/features/compose/presentation/widgets/camera_viewfinder.dart';
 import 'package:local_lens/features/feed/domain/issue.dart';
@@ -325,6 +327,71 @@ void main() {
   });
 
   group('Issue Detail - Community Verification Clarification & Voting', () {
+    for (final proof in [
+      '/api/v1/media/files/authority-proof.jpg',
+      'https://example.invalid/proof.jpg',
+      null,
+    ]) {
+      testWidgets('shows verification proof preview or fallback for $proof', (tester) async {
+        final succeeds = proof?.startsWith('/') ?? false;
+        if (succeeds) {
+          final provider = NetworkImage('https://pilot.example.invalid$proof');
+          final recorder = ui.PictureRecorder();
+          ui.Canvas(recorder).drawColor(Colors.white, ui.BlendMode.src);
+          final picture = recorder.endRecording();
+          final frame = picture.toImageSync(8, 8);
+          picture.dispose();
+          final cache = PaintingBinding.instance.imageCache;
+          cache.putIfAbsent(
+            provider,
+            () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: frame))),
+          );
+          addTearDown(() => cache.evict(provider, includeLive: true));
+        }
+        final fakeFeed = TrackingFakeFeedRepository(issues: [
+          buildIssue(id: 202, status: 'pending_quorum').copyWith(resolutionProof: proof),
+        ]);
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            ...mockOverrides(feedRepository: fakeFeed),
+            issueDetailApiProvider.overrideWithValue(FakeIssueDetailApi()),
+          ],
+          child: const MediaUrlScope(
+            apiBaseUrl: 'https://pilot.example.invalid/api/v1',
+            child: MaterialApp(home: IssueDetailScreen(issueId: 202)),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final preview = find.byKey(const Key('authorityProofPreview'));
+        await tester.scrollUntilVisible(
+          find.text('Community Resolution Verification'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        if (proof != null) {
+          final image = tester.widget<Image>(
+            find.descendant(of: preview, matching: find.byType(Image)),
+          );
+          expect((image.image as NetworkImage).url, proof.startsWith('/')
+              ? 'https://pilot.example.invalid$proof'
+              : proof);
+          expect(find.text(proof), findsNothing);
+        }
+        await tester.pumpAndSettle();
+        final fallback = find.descendant(of: preview, matching: find.text('Proof photo unavailable'));
+        if (succeeds) {
+          expect(fallback, findsNothing);
+          final image = tester.widget<RawImage>(
+            find.descendant(of: preview, matching: find.byType(RawImage)),
+          );
+          expect(image.image, isNotNull);
+        } else {
+          expect(fallback, findsOneWidget);
+        }
+      });
+    }
+
     testWidgets(
         'displays clear 3-Neighbor verification subtitle and handles confirm/dispute votes',
         (tester) async {

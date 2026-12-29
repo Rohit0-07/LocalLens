@@ -355,6 +355,16 @@ class _CommunityVerificationWidget extends ConsumerWidget {
     final theme = Theme.of(context);
     final isPending = issue.status == 'pending_quorum';
     final isResolved = issue.status == 'resolved';
+    final proofUrl = resolveMediaUrl(context, issue.resolutionProof);
+    final proofUri = Uri.tryParse(proofUrl);
+    final hasProofUrl = proofUri != null &&
+        (proofUri.scheme == 'https' || proofUri.scheme == 'http') &&
+        proofUri.host.isNotEmpty;
+    final unavailableProof = SizedBox(
+      width: double.infinity,
+      height: 140,
+      child: Center(child: Text(context.tr('resolution_proof_unavailable'))),
+    );
 
     return Card(
       elevation: 2,
@@ -385,9 +395,7 @@ class _CommunityVerificationWidget extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
 
-            // Resolution proof card if present
-            if (issue.resolutionProof != null &&
-                issue.resolutionProof!.trim().isNotEmpty) ...[
+            if (isPending || proofUrl.isNotEmpty) ...[
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -413,25 +421,19 @@ class _CommunityVerificationWidget extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    if (issue.resolutionProof!.startsWith('http'))
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          resolveMediaUrl(context, issue.resolutionProof!),
-                          height: 140,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(issue.resolutionProof!),
-                          ),
-                        ),
-                      )
-                    else
-                      Text(
-                        issue.resolutionProof!,
-                        style: theme.textTheme.bodyMedium,
-                      ),
+                    ClipRRect(
+                      key: const Key('authorityProofPreview'),
+                      borderRadius: BorderRadius.circular(8),
+                      child: hasProofUrl
+                          ? Image.network(
+                              proofUrl,
+                              height: 140,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => unavailableProof,
+                            )
+                          : unavailableProof,
+                    ),
                     if (issue.resolutionNotes != null &&
                         issue.resolutionNotes!.isNotEmpty) ...[
                       const SizedBox(height: 8),

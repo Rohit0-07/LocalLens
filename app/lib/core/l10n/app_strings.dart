@@ -984,6 +984,13 @@ class AppStrings {
       'ta': 'அதிகார தீர்வு சான்று:',
       'te': 'అధికార పరిష్కార రుజువు:',
     },
+    'resolution_proof_unavailable': {
+      'en': 'Proof photo unavailable',
+      'hi': 'प्रमाण की फ़ोटो उपलब्ध नहीं है',
+      'mr': 'पुराव्याचा फोटो उपलब्ध नाही',
+      'ta': 'சான்றுப் படம் கிடைக்கவில்லை',
+      'te': 'రుజువు ఫోటో అందుబాటులో లేదు',
+    },
     'resolution_notes_label': {
       'en': 'Resolution Notes:',
       'hi': 'समाधान नोट:',
