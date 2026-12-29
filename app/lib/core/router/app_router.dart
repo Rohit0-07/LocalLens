@@ -284,9 +284,32 @@ class _AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<_AppShell> {
   static const _tabSwipeDistance = 56.0;
+  static const _homeTab = 0;
 
   bool _guestBannerDismissed = false;
   double _horizontalDragDistance = 0;
+  final _tabHistory = <int>[];
+  int? _backDestination;
+
+  @override
+  void didUpdateWidget(covariant _AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previousTab = oldWidget.navigationShell.currentIndex;
+    final currentTab = widget.navigationShell.currentIndex;
+    if (previousTab == currentTab) return;
+
+    if (currentTab != _backDestination) {
+      _tabHistory.add(previousTab);
+    }
+    _backDestination = null;
+  }
+
+  void _restorePreviousTab() {
+    if (_backDestination != null) return;
+    final destination = _tabHistory.isEmpty ? _homeTab : _tabHistory.removeLast();
+    _backDestination = destination;
+    widget.navigationShell.goBranch(destination);
+  }
 
   void _finishTabSwipe() {
     if (_horizontalDragDistance.abs() < _tabSwipeDistance) return;
@@ -407,7 +430,14 @@ class _AppShellState extends ConsumerState<_AppShell> {
         _horizontalDragDistance += details.primaryDelta ?? 0;
       },
       onHorizontalDragEnd: (_) => _finishTabSwipe(),
-      child: scaffold,
+      child: PopScope<Object?>(
+        canPop: _tabHistory.isEmpty &&
+            widget.navigationShell.currentIndex == _homeTab,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _restorePreviousTab();
+        },
+        child: scaffold,
+      ),
     );
   }
 }

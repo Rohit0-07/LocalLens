@@ -1,10 +1,10 @@
 # AND-02 — Smooth Home scrolling and compact the header
 
-Status: Ready for review
+Status: Done (merged)
 
 ## Summary
 
-The [Android feedback](android-device-bug-backlog.md) reports jumps as the
+The [Android feedback](../android-device-bug-backlog.md) reports jumps as the
 Home header hides and returns. Make it follow the vertical scroll, keep
 visible cards steady during the transition and reduce header height.
 
