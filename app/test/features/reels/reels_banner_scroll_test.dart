@@ -9,6 +9,7 @@ import 'package:local_lens/features/feed/presentation/feed_providers.dart';
 import 'package:local_lens/features/geo/domain/device_location_service.dart';
 import 'package:local_lens/features/geo/presentation/providers/geo_providers.dart';
 import 'package:local_lens/features/reels/presentation/reels_screen.dart';
+import 'package:local_lens/features/issue_detail/presentation/widgets/comments_section.dart';
 
 Issue _issue(int id) => Issue(
       id: id,
@@ -30,6 +31,7 @@ class _FakeLocation implements DeviceLocationService {
 }
 
 class _FakeFeedRepository implements FeedRepository {
+  final votes = <bool>[];
   final List<FeedItem> items = [
     FeedItem(itemType: FeedItemType.issue, issue: _issue(1)),
     FeedItem(itemType: FeedItemType.issue, issue: _issue(2)),
@@ -64,7 +66,10 @@ class _FakeFeedRepository implements FeedRepository {
   @override
   Future<Issue> removeUpvote(int issueId) => throw UnimplementedError();
   @override
-  Future<Issue> toggleUpvote(int issueId, {required double latitude, required double longitude, required bool currentlyUpvoted}) => throw UnimplementedError();
+  Future<Issue> toggleUpvote(int issueId, {required double latitude, required double longitude, required bool currentlyUpvoted}) async {
+    votes.add(currentlyUpvoted);
+    return _issue(issueId).copyWith(hasUpvoted: !currentlyUpvoted);
+  }
   @override
   Future<List<Issue>> fetchUserIssues({int? userId, String? status}) async => [];
   @override
@@ -75,6 +80,40 @@ class _FakeFeedRepository implements FeedRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('reel exposes Like and Comment without a page counter', (tester) async {
+    final repository = _FakeFeedRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(repository),
+          deviceLocationProvider.overrideWithValue(_FakeLocation()),
+          voterLocationProvider.overrideWith((ref) => () async => (lat: 19.1, lng: 72.8)),
+        ],
+        child: const MaterialApp(home: ReelsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final like = find.byKey(const Key('reelLike')).hitTestable();
+    final comment = find.byKey(const Key('reelComment')).hitTestable();
+    expect(find.text('1'), findsNothing);
+    for (final action in [like, comment]) {
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
+    }
+    await tester.tap(like);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: like, matching: find.byIcon(Icons.thumb_up_rounded)), findsOneWidget);
+    await tester.tap(like);
+    await tester.pumpAndSettle();
+    expect(repository.votes, [false, true]);
+
+    await tester.tap(comment);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<CommentsSection>(find.byType(CommentsSection)).issueId, 1);
+  });
 
   testWidgets('header is visible initially', (tester) async {
     await tester.pumpWidget(
