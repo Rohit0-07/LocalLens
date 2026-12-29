@@ -27,6 +27,7 @@ enum FeedItemType {
 class FeedItem {
   final FeedItemType itemType;
   final Issue? issue;
+  final String? thumbnailUrl;
   final WinItem? win;
   final NoticeItem? notice;
   final LocalTalkPost? localTalk;
@@ -34,6 +35,7 @@ class FeedItem {
   const FeedItem({
     required this.itemType,
     this.issue,
+    this.thumbnailUrl,
     this.win,
     this.notice,
     this.localTalk,
@@ -63,6 +65,7 @@ class FeedItem {
         return FeedItem(
           itemType: FeedItemType.issue,
           issue: Issue.fromJson(json),
+          thumbnailUrl: json['thumbnail_url'] as String?,
         );
     }
   }

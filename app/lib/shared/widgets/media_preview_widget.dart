@@ -4,6 +4,13 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/media_url.dart';
 import 'shimmer_loading.dart';
 
+ResizeImage previewImage(String url) => ResizeImage(
+  NetworkImage(url),
+  width: 1024,
+  height: 1024,
+  policy: ResizeImagePolicy.fit,
+);
+
 /// Class representing a parsed media item (image or video).
 class MediaItem {
   final String url;
@@ -405,12 +412,7 @@ class _MediaThumbnail extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     Widget imageWidget = Image(
-      image: ResizeImage(
-        NetworkImage(resolveMediaUrl(context, item.url)),
-        width: 1024,
-        height: 1024,
-        policy: ResizeImagePolicy.fit,
-      ),
+      image: previewImage(resolveMediaUrl(context, item.url)),
       fit: fit,
       width: double.infinity,
       height: double.infinity,

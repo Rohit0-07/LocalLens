@@ -41,80 +41,76 @@ final reelsProvider = AsyncNotifierProvider<ReelsController, ReelsState>(
 );
 
 class ReelsController extends AsyncNotifier<ReelsState> {
-  FeedRepository get _repo => ref.read(feedRepositoryProvider);
-
-  Future<({double lat, double lng})> _coords() async {
-    try {
-      // read() — not watch() — so fetch/loadMore can run outside build().
-      return await ref.read(feedCoordinatesProvider.future);
-    } catch (_) {
-      return (lat: defaultLatitude, lng: defaultLongitude);
-    }
-  }
+  late FeedRepository _repo;
+  late ({double lat, double lng}) _coordinates;
+  int _generation = 0;
+  int? _lastPrefetch;
 
   @override
   Future<ReelsState> build() async {
+    final generation = ++_generation;
+    ref.onDispose(() => _generation++);
+    _lastPrefetch = null;
+    _repo = ref.watch(feedRepositoryProvider);
+    final coords = await ref.read(feedCoordinatesProvider.future);
+    if (_generation != generation) return const ReelsState();
+    _coordinates = coords;
     return _fetchPage();
   }
 
   Future<ReelsState> _fetchPage({String? cursor}) async {
-    final coords = await _coords();
+    const pageSize = 10;
     final items = await _repo.fetchMultiTypeFeed(
-      latitude: coords.lat,
-      longitude: coords.lng,
+      latitude: _coordinates.lat,
+      longitude: _coordinates.lng,
       type: 'issue',
       cursor: cursor,
-      limit: 10,
+      limit: pageSize,
     );
-    final mediaItems = items
-        .where((i) => i.issue?.mediaUrls.isNotEmpty ?? false)
-        .toList();
-    final last = mediaItems.isNotEmpty
-        ? mediaItems.last
-        : (items.isNotEmpty ? items.last : null);
-    final nextCursor = last?.issue?.createdAt.toUtc().toIso8601String();
-    // Guard against cursor stalls: if the page advanced nowhere (empty page or
-    // a last item sharing the incoming cursor), stop instead of looping/sticking.
+    // The cursor belongs to the raw page, even when the tail has no photos.
+    final nextCursor = items.lastOrNull?.cursor;
     final advanced = nextCursor != null && nextCursor != cursor;
     return ReelsState(
-      items: advanced ? mediaItems : const [],
+      items: advanced
+          ? items.where((i) => i.issue?.mediaUrls.isNotEmpty ?? false).toList()
+          : const [],
       cursor: advanced ? nextCursor : cursor,
-      hasMore: advanced && items.length >= 10,
+      hasMore: advanced && items.length == pageSize,
     );
   }
 
   Future<void> refresh() async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(_fetchPage);
+    ref.invalidateSelf();
+    await AsyncValue.guard(() => future);
   }
 
-  Future<void> loadMore() async {
-    final current = state.value;
-    if (current == null || !current.hasMore || current.isLoadingMore) return;
-
+  Future<void> loadMore({int? visibleIndex}) async {
+    final current = state.asData?.value;
+    if (state.isLoading ||
+        current == null ||
+        !current.hasMore ||
+        current.isLoadingMore) {
+      return;
+    }
+    // Sparse pages must not cause an unbounded chain of background reads.
+    if (visibleIndex != null && _lastPrefetch == visibleIndex) return;
+    if (visibleIndex != null) _lastPrefetch = visibleIndex;
+    final generation = _generation;
     state = AsyncData(current.copyWith(isLoadingMore: true));
     try {
       final next = await _fetchPage(cursor: current.cursor);
-      final latest = state.asData?.value;
-      if (latest == null ||
-          !latest.isLoadingMore ||
-          latest.cursor != current.cursor) {
-        return;
-      }
-      final merged = ReelsState(
-        items: [...latest.items, ...next.items],
-        cursor: next.cursor ?? current.cursor,
-        hasMore: next.hasMore,
-        isLoadingMore: false,
+      if (generation != _generation) return;
+      final seen = current.items.map((item) => item.id).toSet();
+      state = AsyncData(
+        next.copyWith(
+          items: [
+            ...current.items,
+            ...next.items.where((item) => seen.add(item.id)),
+          ],
+        ),
       );
-      state = AsyncData(merged);
     } catch (_) {
-      final latest = state.asData?.value;
-      if (latest != null &&
-          latest.isLoadingMore &&
-          latest.cursor == current.cursor) {
-        state = AsyncData(latest.copyWith(isLoadingMore: false));
-      }
+      if (generation == _generation) state = AsyncData(current);
     }
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ import 'package:local_lens/features/feed/presentation/feed_providers.dart';
 import 'package:local_lens/features/geo/domain/device_location_service.dart';
 import 'package:local_lens/features/geo/presentation/providers/geo_providers.dart';
 import 'package:local_lens/features/reels/presentation/reels_screen.dart';
+import 'package:local_lens/features/reels/presentation/reels_providers.dart';
 import 'package:local_lens/features/issue_detail/presentation/widgets/comments_section.dart';
 
 Issue _issue(int id) => Issue(
@@ -31,6 +34,8 @@ class _FakeLocation implements DeviceLocationService {
 }
 
 class _FakeFeedRepository implements FeedRepository {
+  final cursors = <String?>[];
+  Future<List<FeedItem>> Function()? next;
   final votes = <bool>[];
   final List<FeedItem> items = [
     FeedItem(itemType: FeedItemType.issue, issue: _issue(1)),
@@ -46,8 +51,10 @@ class _FakeFeedRepository implements FeedRepository {
     String type = 'all',
     String? cursor,
     int limit = 20,
-  }) async =>
-      items;
+  }) async {
+    cursors.add(cursor);
+    return cursor == null ? items.toList() : await next!();
+  }
 
   @override
   Future<List<Issue>> fetchNearby({required double latitude, required double longitude, double radiusKm = 5.0}) async => [];
@@ -83,6 +90,74 @@ class _FakeFeedRepository implements FeedRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Reels pages once before covers run out and skips stale results', (tester) async {
+    final repository = _FakeFeedRepository();
+    final page = Completer<List<FeedItem>>();
+    repository.next = () => page.future;
+    for (var id = 4; id <= 10; id++) {
+      repository.items.add(FeedItem(
+        itemType: FeedItemType.issue,
+        issue: id == 10 ? _issue(id).copyWith(mediaUrls: []) : _issue(id),
+      ));
+    }
+    final container = ProviderContainer(overrides: [
+      feedRepositoryProvider.overrideWithValue(repository),
+      deviceLocationProvider.overrideWithValue(_FakeLocation()),
+    ]);
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container, child: const MaterialApp(home: ReelsScreen()),
+    ));
+    await tester.pumpAndSettle();
+    final controller = tester.widget<PageView>(find.byType(PageView)).controller!;
+    expect(repository.cursors, [null]);
+    for (final index in [3, 4, 5]) {
+      controller.jumpToPage(index);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(repository.cursors, [null, repository.items.last.cursor]);
+    final reels = container.read(reelsProvider.notifier);
+    await reels.refresh();
+    final newPage = Completer<List<FeedItem>>();
+    repository.next = () => newPage.future;
+    final fresh = reels.loadMore();
+    page.complete([FeedItem(itemType: FeedItemType.issue, issue: _issue(99))]);
+    await tester.pump();
+    expect(container.read(reelsProvider).requireValue.isLoadingMore, isTrue);
+    newPage.complete([repository.items.first, FeedItem(itemType: FeedItemType.issue, issue: _issue(11))]);
+    await fresh;
+    await tester.pumpAndSettle();
+    expect(container.read(reelsProvider).requireValue.items.map((item) => item.id),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
+  });
+
+  testWidgets('sparse pages stop after one automatic read until Load more', (tester) async {
+    final repository = _FakeFeedRepository();
+    List<FeedItem> emptyPage(int start) => List.generate(10, (i) => FeedItem(
+      itemType: FeedItemType.issue,
+      issue: _issue(start + i).copyWith(mediaUrls: []),
+    ));
+    repository.items
+      ..clear()
+      ..addAll(emptyPage(1));
+    repository.next = () async => emptyPage(11);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        feedRepositoryProvider.overrideWithValue(repository),
+        deviceLocationProvider.overrideWithValue(_FakeLocation()),
+      ],
+      child: const MaterialApp(home: ReelsScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(repository.cursors, [null, repository.items.last.cursor]);
+    repository.next = () async => [FeedItem(itemType: FeedItemType.issue, issue: _issue(21))];
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(repository.cursors, [null, repository.items.last.cursor, emptyPage(11).last.cursor]);
+    expect(find.byType(PageView), findsOneWidget);
+  });
 
   testWidgets('reel exposes Like and Comment without a page counter', (tester) async {
     final repository = _FakeFeedRepository();

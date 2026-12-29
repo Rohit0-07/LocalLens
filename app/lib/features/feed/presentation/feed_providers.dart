@@ -124,6 +124,7 @@ class _FeedPages {
   ({double lat, double lng})? coordinates;
   bool hasMore = false;
   bool loadingMore = false;
+  String? attemptedCursor;
 
   Future<List<FeedItem>> fetch({String? cursor}) => repository.fetchMultiTypeFeed(
     latitude: coordinates?.lat,
@@ -168,7 +169,7 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
     await AsyncValue.guard(() => future);
   }
 
-  Future<void> loadMore() async {
+  Future<void> loadMore({bool automatic = false}) async {
     final pages = _pages;
     final current = state.asData?.value;
     if (pages == null ||
@@ -182,6 +183,9 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
     final cursor = current.last.cursor;
     if (cursor == null) return;
 
+    // A failed background request leaves the footer available for manual retry.
+    if (automatic && pages.attemptedCursor == cursor) return;
+    pages.attemptedCursor = cursor;
     pages.loadingMore = true;
     try {
       final next = await pages.fetch(cursor: cursor);
@@ -198,7 +202,7 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
           additions.last.cursor != null;
       state = AsyncData([...latest, ...additions]);
     } catch (_) {
-      if (identical(_pages, pages)) rethrow;
+      if (!automatic && identical(_pages, pages)) rethrow;
     } finally {
       pages.loadingMore = false;
     }

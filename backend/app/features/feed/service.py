@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.issues import service as issues_service
+from app.features.media.models import Media
 from app.features.wards import service as wards_service
 
 # Keep the previous merge order for items sharing both timestamp and ID.
@@ -169,4 +171,23 @@ async def get_multi_type_feed(
     if parsed_cursor is not None:
         items = [item for item in items if _get_sort_tuple(item) < parsed_cursor]
 
-    return items[:limit]
+    page = items[:limit]
+    if feed_type == "issue":
+        # Reels uses only the first photo. Seeded uploads can lack an issue link.
+        photos = {row["id"]: row["media_urls"][0] for row in page if row.get("media_urls")}
+        if photos:
+            covers = await session.execute(
+                select(Media.issue_id, Media.url, Media.thumbnail_url).where(
+                    Media.deleted_at.is_(None),
+                    Media.issue_id.in_(photos.keys()) | Media.issue_id.is_(None),
+                    Media.url.in_(photos.values()),
+                    Media.thumbnail_url != Media.url,
+                )
+            )
+            by_photo = {(issue_id, url): thumb for issue_id, url, thumb in covers}
+            for row in page:
+                url = photos.get(row["id"])
+                cover = by_photo.get((row["id"], url)) or by_photo.get((None, url))
+                if cover:
+                    row["thumbnail_url"] = cover
+    return page

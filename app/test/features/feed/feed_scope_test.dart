@@ -292,7 +292,7 @@ void main() {
     expect(container.read(multiTypeFeedProvider).value!.map((item) => item.id), isNot(contains(100)));
   });
 
-  testWidgets('Home refresh and Load more stay in Nearby Wards', (tester) async {
+  testWidgets('Home prefetches once in Nearby Wards and keeps manual retry', (tester) async {
     container.read(feedScopeProvider.notifier).state = FeedScope.myWard;
     container.read(feedFilterProvider.notifier).state = 'notice';
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -310,6 +310,7 @@ void main() {
     expect(repository.calls.last.latitude, 13.08);
     expect(repository.calls.last.cursor, isNull);
 
+    repository.fetchNextPage = () async => throw Exception('offline');
     final loadMore = find.byKey(const Key('feedLoadMore'));
     await tester.scrollUntilVisible(
       loadMore,
@@ -323,11 +324,14 @@ void main() {
     await tester.ensureVisible(loadMore);
     await tester.pumpAndSettle();
     expect(loadMore.hitTestable(), findsOneWidget);
+    expect(repository.calls, hasLength(3));
+    expect(repository.calls.last.cursor, repository.item.cursor);
+    repository.fetchNextPage = null;
     await tester.tap(loadMore);
     await tester.pumpAndSettle();
     expect(repository.calls.last.latitude, 13.08);
     expect(repository.calls.last.cursor, repository.item.cursor);
-    expect(repository.filters, ['notice', 'notice', 'notice']);
+    expect(repository.filters, ['notice', 'notice', 'notice', 'notice']);
     expect(find.byKey(const Key('endOfFeedState')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
