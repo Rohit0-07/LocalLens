@@ -554,6 +554,7 @@ void main() {
       await tester.tap(find.byKey(const Key('upvote_button_101')));
       await tester.pump();
       expect(find.text('24'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(repo.toggleCalls, 1);
       expect(find.text('24'), findsOneWidget);
@@ -562,6 +563,7 @@ void main() {
       await tester.tap(find.byKey(const Key('upvote_button_101')));
       await tester.pump();
       expect(find.text('23'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(repo.toggleCalls, 2);
       expect(find.text('23'), findsOneWidget);

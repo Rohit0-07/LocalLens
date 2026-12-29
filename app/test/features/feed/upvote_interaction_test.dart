@@ -1,3 +1,4 @@
+import 'package:local_lens/core/feedback/app_messenger.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -309,6 +310,7 @@ void main() {
       expect(findCountText('4'), findsOneWidget);
 
       // Settle network call
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(repo.toggleCallCount, 1);
       expect(findCountText('4'), findsOneWidget);
@@ -350,6 +352,7 @@ void main() {
       expect(findCountText('7'), findsOneWidget);
 
       // Settle network call
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(repo.toggleCallCount, 1);
       expect(findCountText('7'), findsOneWidget);
@@ -391,25 +394,15 @@ void main() {
       await tester.tap(upvoteBtn);
 
       // Pump to let the future fail and error recovery execute
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       // Count should be reverted back to 7
       expect(findCountText('7'), findsOneWidget);
 
       // Error toast / SnackBar or error message should be displayed
-      final errorToastFinder = find.byType(SnackBar);
-      final errorTextFinder = find.textContaining('Network error');
-      final failedTextFinder = find.textContaining('Failed');
-      final generalErrorFinder = find.textContaining('error');
-
-      expect(
-        errorToastFinder.evaluate().isNotEmpty ||
-            errorTextFinder.evaluate().isNotEmpty ||
-            failedTextFinder.evaluate().isNotEmpty ||
-            generalErrorFinder.evaluate().isNotEmpty,
-        isTrue,
-        reason: 'An error toast or message should be displayed upon failure',
-      );
+      final container = ProviderScope.containerOf(tester.element(find.byType(IssueCard)));
+      expect(container.read(appMessengerProvider), isNotEmpty);
     });
   });
 }

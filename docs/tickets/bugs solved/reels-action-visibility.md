@@ -1,6 +1,6 @@
 # AND-04 — Make Like and Comment visible on Reels
 
-Status: Ready for review
+Status: Done (merged in PR #18)
 
 ## Summary
 

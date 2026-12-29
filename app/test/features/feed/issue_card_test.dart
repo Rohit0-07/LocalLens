@@ -379,6 +379,7 @@ void main() {
       expect(find.text('14'), findsOneWidget);
 
       // Settle network
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(repo.toggleCalls, 1);
       expect(find.text('14'), findsOneWidget);
@@ -416,6 +417,7 @@ void main() {
       await tester.pump();
       expect(find.text('5'), findsOneWidget);
 
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(repo.toggleCalls, 1);
       expect(find.text('5'), findsOneWidget);

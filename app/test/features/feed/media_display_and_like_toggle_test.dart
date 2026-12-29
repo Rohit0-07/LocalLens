@@ -442,6 +442,7 @@ void main() {
       expect(upvoteBtn, findsOneWidget);
 
       await tester.tap(upvoteBtn);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       expect(repo.removeCallCount, 1);
@@ -476,6 +477,7 @@ void main() {
       expect(upvoteBtn, findsOneWidget);
 
       await tester.tap(upvoteBtn);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       expect(repo.upvoteCallCount, 1);

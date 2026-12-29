@@ -10,7 +10,7 @@ import '../../../core/utils/media_url.dart';
 import '../../../core/utils/relative_time.dart';
 import '../../../core/utils/string_formatters.dart';
 import '../../feed/domain/issue.dart';
-import '../../feed/presentation/feed_providers.dart';
+import '../../feed/presentation/like_sync.dart';
 import '../../issue_detail/presentation/widgets/comments_section.dart';
 import 'reels_providers.dart';
 
@@ -26,34 +26,6 @@ class ReelsScreen extends ConsumerStatefulWidget {
 class _ReelsScreenState extends ConsumerState<ReelsScreen> {
   final PageController _pageController = PageController();
   bool _showHeader = true;
-  final _pendingLikes = <int>{};
-
-  Future<void> _toggleLike(Issue issue) async {
-    if (_pendingLikes.contains(issue.id)) return;
-    setState(() => _pendingLikes.add(issue.id));
-    try {
-      final coords = await ref.read(voterLocationProvider)();
-      if (!mounted) return;
-      if (coords == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('location_unavailable'))),
-        );
-        return;
-      }
-      await ref
-          .read(reelsProvider.notifier)
-          .toggleUpvote(issue, coords.lat, coords.lng);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(upvoteErrorMessage(error))));
-      }
-    } finally {
-      if (mounted) setState(() => _pendingLikes.remove(issue.id));
-    }
-  }
-
   @override
   void dispose() {
     _pageController.dispose();
@@ -148,12 +120,7 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
                   onPageChanged: (index) => _maybeLoadMore(index, state),
                   itemBuilder: (context, index) {
                     final issue = state.items[index].issue!;
-                    return _ReelPage(
-                      issue: issue,
-                      onLike: _pendingLikes.contains(issue.id)
-                          ? null
-                          : () => _toggleLike(issue),
-                    );
+                    return _ReelPage(issue: issue);
                   },
                 ),
                 // Header — hide on scroll down, show on scroll up
@@ -214,14 +181,15 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
 }
 
 /// A single full-screen reel: media up top, issue details overlaid bottom.
-class _ReelPage extends StatelessWidget {
-  const _ReelPage({required this.issue, required this.onLike});
+class _ReelPage extends ConsumerWidget {
+  const _ReelPage({required this.issue});
 
   final Issue issue;
-  final VoidCallback? onLike;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final like = ref.watch(likeSyncProvider.select((likes) => likes[issue.id])) ??
+        (liked: issue.hasUpvoted, count: issue.upvotesCount);
     final mediaUrl = issue.mediaUrls.isNotEmpty ? issue.mediaUrls.first : null;
 
     return GestureDetector(
@@ -346,17 +314,19 @@ class _ReelPage extends StatelessWidget {
                   runSpacing: 8,
                   children: [
                     Semantics(
-                      selected: issue.hasUpvoted,
+                      selected: like.liked,
                       child: FilledButton.icon(
                         key: const Key('reelLike'),
                         style: _actionStyle(
-                          issue.hasUpvoted
+                          like.liked
                               ? AppColors.brand
                               : _actionBackground,
                         ),
-                        onPressed: onLike,
+                        onPressed: () => ref.read(likeSyncProvider.notifier).toggle(
+                          issue.id, like, context.tr('location_unavailable'),
+                        ),
                         icon: Icon(
-                          issue.hasUpvoted
+                          like.liked
                               ? Icons.thumb_up_rounded
                               : Icons.thumb_up_outlined,
                         ),

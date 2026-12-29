@@ -16,6 +16,7 @@ import '../../../issues/presentation/widgets/flag_issue_dialog.dart';
 import '../../domain/feed_item.dart';
 import '../../domain/win.dart';
 import '../feed_providers.dart';
+import '../like_sync.dart';
 import 'social_action.dart';
 
 /// Twitter-style "COMMUNITY WIN" card with an Instagram-style swipeable
@@ -32,7 +33,6 @@ class WinCard extends ConsumerStatefulWidget {
 class _WinCardState extends ConsumerState<WinCard> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
-  bool _localHasUpvoted = false;
 
   List<MediaItem> get _galleryItems => [
     if (widget.win.beforeImageUrl != null)
@@ -143,16 +143,13 @@ class _WinCardState extends ConsumerState<WinCard> {
     final colorScheme = theme.colorScheme;
     final galleryItems = _galleryItems;
 
-    // Prefer live upvote state from the feed's issue item when the underlying
-    // issue is also in the feed; fall back to local optimistic state.
     final multiFeed = ref.watch(multiTypeFeedProvider);
     final linkedIssue = multiFeed.asData?.value
         .where((item) => item.itemType == FeedItemType.issue)
         .map((item) => item.issue)
         .firstWhere((i) => i?.id == win.issueId, orElse: () => null);
-    final hasUpvoted = linkedIssue?.hasUpvoted ?? _localHasUpvoted;
-    final upvotesCount =
-        linkedIssue?.upvotesCount ?? (_localHasUpvoted ? 1 : 0);
+    final like = ref.watch(likeSyncProvider.select((likes) => likes[win.issueId])) ??
+        (liked: linkedIssue?.hasUpvoted ?? false, count: linkedIssue?.upvotesCount ?? 0);
 
     return Card(
       key: Key('winCard_${win.id}'),
@@ -378,52 +375,19 @@ class _WinCardState extends ConsumerState<WinCard> {
                 children: [
                   SocialAction(
                     key: Key('upvote_button_${win.issueId}'),
-                    icon: hasUpvoted
+                    icon: like.liked
                         ? Icons.thumb_up_rounded
                         : Icons.thumb_up_outlined,
-                    color: hasUpvoted
+                    color: like.liked
                         ? AppColors.brand
                         : colorScheme.onSurfaceVariant,
-                    backgroundColor: hasUpvoted
+                    backgroundColor: like.liked
                         ? AppColors.brand.withValues(alpha: 0.12)
                         : Colors.transparent,
-                    label: Text('$upvotesCount'),
-                    onTap: () async {
-                      final coords = await ref.read(voterLocationProvider)();
-                      if (coords == null) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text(context.tr('location_unavailable')),
-                            ),
-                          );
-                        }
-                        return;
-                      }
-                      setState(() => _localHasUpvoted = !hasUpvoted);
-                      try {
-                        await ref
-                            .read(multiTypeFeedProvider.notifier)
-                            .toggleUpvote(
-                              win.issueId,
-                              coords.lat,
-                              coords.lng,
-                              currentlyUpvoted: hasUpvoted,
-                            );
-                      } catch (err) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(upvoteErrorMessage(err)),
-                            ),
-                          );
-                        }
-                        if (mounted) {
-                          setState(() => _localHasUpvoted = hasUpvoted);
-                        }
-                      }
-                    },
+                    label: Text('${like.count}'),
+                    onTap: () => ref.read(likeSyncProvider.notifier).toggle(
+                      win.issueId, like, context.tr('location_unavailable'),
+                    ),
                   ),
                   const SizedBox(width: 4),
                   SocialAction(
