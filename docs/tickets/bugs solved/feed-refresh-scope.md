@@ -1,6 +1,6 @@
 # AND-09 — Preserve feed scope when refreshing and paging
 
-Status: Ready for review
+Status: Done (PR #23)
 
 ## Summary
 

@@ -11,6 +11,7 @@ import '../../../core/utils/relative_time.dart';
 import '../../../core/utils/string_formatters.dart';
 import '../../feed/domain/issue.dart';
 import '../../feed/presentation/like_sync.dart';
+import '../../feed/presentation/media_lookahead.dart';
 import '../../issue_detail/presentation/widgets/comments_section.dart';
 import 'reels_providers.dart';
 
@@ -26,8 +27,11 @@ class ReelsScreen extends ConsumerStatefulWidget {
 class _ReelsScreenState extends ConsumerState<ReelsScreen> {
   final PageController _pageController = PageController();
   bool _showHeader = true;
+  late final _images = MediaLookahead((image) => warmImage(context, image));
+
   @override
   void dispose() {
+    _images.clear();
     _pageController.dispose();
     super.dispose();
   }
@@ -44,19 +48,36 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
     return false;
   }
 
-  void _maybeLoadMore(int index, ReelsState state) {
-    if (index >= state.items.length - 2) {
-      ref.read(reelsProvider.notifier).loadMore();
+  void _lookAhead(ReelsState state) {
+    if (!mounted ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false ||
+        !identical(ref.read(reelsProvider).asData?.value, state)) {
+      return;
+    }
+    final index = _pageController.hasClients ? _pageController.page?.round() ?? 0 : 0;
+    _images.replace(reelImages(context, state.items.skip(index + 1)));
+    if (state.items.length - index <= reelWindow) {
+      ref.read(reelsProvider.notifier).loadMore(visibleIndex: index);
     }
   }
+
+  Widget _more(ReelsState state) => FilledButton.tonal(
+    onPressed: state.isLoadingMore ? null : () => ref.read(reelsProvider.notifier).loadMore(),
+    child: Text(context.tr('feed_load_more')),
+  );
 
   @override
   Widget build(BuildContext context) {
     final reelsAsync = ref.watch(reelsProvider);
+    final active = TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (!active || reelsAsync.isLoading || !reelsAsync.hasValue) _images.clear();
 
     return Scaffold(
       backgroundColor: Colors.black,
       body: reelsAsync.when(
+        skipLoadingOnRefresh: false,
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.brand),
         ),
@@ -83,6 +104,10 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
           ),
         ),
         data: (state) {
+          if (active) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _lookAhead(state));
+          }
+          if (state.items.isEmpty && state.hasMore) return Center(child: _more(state));
           if (state.items.isEmpty) {
             return Center(
               child: Column(
@@ -117,10 +142,16 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
                   controller: _pageController,
                   scrollDirection: Axis.vertical,
                   itemCount: state.items.length,
-                  onPageChanged: (index) => _maybeLoadMore(index, state),
+                  onPageChanged: (_) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) => _lookAhead(state));
+                  },
                   itemBuilder: (context, index) {
-                    final issue = state.items[index].issue!;
-                    return _ReelPage(issue: issue);
+                    final item = state.items[index];
+                    return _ReelPage(
+                      issue: item.issue!,
+                      thumbnailUrl: item.thumbnailUrl,
+                      more: index == state.items.length - 1 && state.hasMore ? _more(state) : null,
+                    );
                   },
                 ),
                 // Header — hide on scroll down, show on scroll up
@@ -182,7 +213,10 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
 
 /// A single full-screen reel: media up top, issue details overlaid bottom.
 class _ReelPage extends ConsumerWidget {
-  const _ReelPage({required this.issue});
+  const _ReelPage({required this.issue, this.thumbnailUrl, this.more});
+
+  final String? thumbnailUrl;
+  final Widget? more;
 
   final Issue issue;
 
@@ -192,14 +226,27 @@ class _ReelPage extends ConsumerWidget {
         (liked: issue.hasUpvoted, count: issue.upvotesCount);
     final mediaUrl = issue.mediaUrls.isNotEmpty ? issue.mediaUrls.first : null;
 
+    final cover = thumbnailUrl == null
+        ? null
+        : NetworkImage(resolveMediaUrl(context, thumbnailUrl));
     return GestureDetector(
       onTap: () => context.push(RoutePaths.issueDetailFor(issue.id)),
       child: Stack(
         fit: StackFit.expand,
         children: [
           if (mediaUrl != null)
-            Image.network(
-              resolveMediaUrl(context, mediaUrl),
+            Image(
+              image: reelImage(resolveMediaUrl(context, mediaUrl)),
+              frameBuilder: (_, child, frame, _) {
+                if (frame != null || cover == null || !imageCache.containsKey(cover)) {
+                  return child;
+                }
+                return Image(
+                  image: cover,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => child,
+                );
+              },
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => _buildPlaceholder(context),
             )
@@ -219,6 +266,8 @@ class _ReelPage extends ConsumerWidget {
               ),
             ),
           ),
+          if (more != null)
+            Positioned(top: MediaQuery.paddingOf(context).top + 68, right: 16, child: more!),
           // Bottom info panel
           Positioned(
             left: 16,

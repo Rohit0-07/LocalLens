@@ -11,6 +11,7 @@ import '../../compose/presentation/compose_providers.dart';
 import '../../notifications/presentation/controllers/notifications_controller.dart';
 import '../domain/feed_item.dart';
 import 'feed_providers.dart';
+import 'media_lookahead.dart';
 import 'widgets/feed_empty_state.dart';
 import 'widgets/feed_skeleton_list.dart';
 import 'widgets/issue_card.dart';
@@ -18,15 +19,31 @@ import 'widgets/local_talk_card.dart';
 import 'widgets/notice_card.dart';
 import 'widgets/win_card.dart';
 
-class FeedScreen extends ConsumerWidget {
+class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends ConsumerState<FeedScreen> {
+  late final _images = MediaLookahead((image) => warmImage(context, image));
+
+  @override
+  void dispose() {
+    _images.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final feedAsync = ref.watch(multiTypeFeedProvider);
     final feed = ref.read(multiTypeFeedProvider.notifier);
+    final active = TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (!active || feedAsync.isLoading || !feedAsync.hasValue) _images.clear();
     final selectedFilter = ref.watch(feedFilterProvider);
     final selectedScope = ref.watch(feedScopeProvider);
     final pendingOutboxCount = ref.watch(offlineOutboxProvider).pendingCount;
@@ -275,45 +292,55 @@ class FeedScreen extends ConsumerWidget {
                       )
                     : SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                        sliver: SliverList.separated(
-                          itemCount: items.length + 1,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 16),
-                          itemBuilder: (context, index) {
-                            if (index == items.length) {
-                              if (feedAsync.isLoading) return const SizedBox.shrink();
-                              return feed.canLoadMore
-                                  ? _FeedLoadMore(
-                                      key: ValueKey(items.last.cursor),
-                                      onLoad: feed.loadMore,
-                                    )
-                                  : _buildEndOfFeedWidget(context);
-                            }
-                            final item = items[index];
-                            switch (item.itemType) {
-                              case FeedItemType.win:
-                                if (item.win != null) {
-                                  return WinCard(win: item.win!);
-                                }
-                                break;
-                              case FeedItemType.notice:
-                                if (item.notice != null) {
-                                  return NoticeCard(notice: item.notice!);
-                                }
-                                break;
-                              case FeedItemType.localTalk:
-                                if (item.localTalk != null) {
-                                  return LocalTalkCard(post: item.localTalk!);
-                                }
-                                break;
-                              case FeedItemType.issue:
-                                if (item.issue != null) {
-                                  return IssueCard(issue: item.issue!);
-                                }
-                                break;
-                            }
-                            return const SizedBox.shrink();
-                          },
+                        sliver: SliverList(
+                          delegate: _FeedDelegate(
+                            count: items.length + 1,
+                            onLayout: (last) {
+                              if (!mounted || !active || feedAsync.isLoading ||
+                                  !identical(ref.read(multiTypeFeedProvider), feedAsync)) {
+                                return;
+                              }
+                              _images.replace(feedImages(context, items.skip(last + 1)));
+                              if (items.length - last <= 4) {
+                                feed.loadMore(automatic: true);
+                              }
+                            },
+                            itemBuilder: (context, index) {
+                              if (index == items.length) {
+                                if (feedAsync.isLoading) return const SizedBox.shrink();
+                                return feed.canLoadMore
+                                    ? _FeedLoadMore(
+                                        key: ValueKey(items.last.cursor),
+                                        onLoad: feed.loadMore,
+                                      )
+                                    : _buildEndOfFeedWidget(context);
+                              }
+                              final item = items[index];
+                              switch (item.itemType) {
+                                case FeedItemType.win:
+                                  if (item.win != null) {
+                                    return WinCard(win: item.win!);
+                                  }
+                                  break;
+                                case FeedItemType.notice:
+                                  if (item.notice != null) {
+                                    return NoticeCard(notice: item.notice!);
+                                  }
+                                  break;
+                                case FeedItemType.localTalk:
+                                  if (item.localTalk != null) {
+                                    return LocalTalkCard(post: item.localTalk!);
+                                  }
+                                  break;
+                                case FeedItemType.issue:
+                                  if (item.issue != null) {
+                                    return IssueCard(issue: item.issue!);
+                                  }
+                                  break;
+                              }
+                              return const SizedBox.shrink();
+                            },
+                          ),
                         ),
                       ),
               ),
@@ -511,5 +538,33 @@ class _FeedLoadMoreState extends State<_FeedLoadMore> {
             : Text(context.tr(_failed ? 'action_retry' : 'feed_load_more')),
       ),
     );
+  }
+}
+
+/// Ask the sliver for the end of its actual layout range, including Flutter's
+/// cache extent. Card heights vary, so a pixel threshold would miss short cards.
+class _FeedDelegate extends SliverChildBuilderDelegate {
+  _FeedDelegate({
+    required int count,
+    required IndexedWidgetBuilder itemBuilder,
+    required this.onLayout,
+  }) : super(
+          (context, index) => Padding(
+            padding: EdgeInsets.only(top: index == 0 ? 0 : 16),
+            child: itemBuilder(context, index),
+          ),
+          childCount: count,
+        );
+
+  final ValueChanged<int> onLayout;
+  int? _last;
+
+  @override
+  void didFinishLayout(int firstIndex, int lastIndex) {
+    if (_last == lastIndex) return;
+    _last = lastIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_last == lastIndex) onLayout(lastIndex);
+    });
   }
 }
