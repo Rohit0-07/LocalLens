@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feed/domain/feed_item.dart';
 import '../../feed/domain/feed_repository.dart';
-import '../../feed/domain/issue.dart';
 import '../../feed/presentation/feed_providers.dart';
 import '../../geo/presentation/providers/geo_providers.dart';
 
@@ -87,38 +86,6 @@ class ReelsController extends AsyncNotifier<ReelsState> {
   Future<void> refresh() async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(_fetchPage);
-  }
-
-  Future<void> toggleUpvote(
-    Issue issue,
-    double latitude,
-    double longitude,
-  ) async {
-    final updated = await _repo.toggleUpvote(
-      issue.id,
-      latitude: latitude,
-      longitude: longitude,
-      currentlyUpvoted: issue.hasUpvoted,
-    );
-    final current = state.asData?.value;
-    if (current == null) return;
-    state = AsyncData(
-      current.copyWith(
-        items: [
-          for (final item in current.items)
-            if (item.issue?.id == issue.id)
-              FeedItem(
-                itemType: item.itemType,
-                issue: item.issue!.copyWith(
-                  hasUpvoted: updated.hasUpvoted,
-                  upvotesCount: updated.upvotesCount,
-                ),
-              )
-            else
-              item,
-        ],
-      ),
-    );
   }
 
   Future<void> loadMore() async {

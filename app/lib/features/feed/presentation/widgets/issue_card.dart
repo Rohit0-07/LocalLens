@@ -19,6 +19,7 @@ import '../../../issues/presentation/widgets/flag_issue_dialog.dart';
 import '../../domain/feed_item.dart';
 import '../../domain/issue.dart';
 import '../feed_providers.dart';
+import '../like_sync.dart';
 import 'social_action.dart';
 
 /// Clean, modern civic issue card.
@@ -53,6 +54,8 @@ class IssueCard extends ConsumerWidget {
         .map((item) => item.issue)
         .firstWhere((i) => i?.id == issue.id, orElse: () => null);
     final activeIssue = multiIssue ?? issue;
+    final like = ref.watch(likeSyncProvider.select((likes) => likes[activeIssue.id])) ??
+        (liked: activeIssue.hasUpvoted, count: activeIssue.upvotesCount);
 
     final categoryColor = AppColors.categoryColorFor(activeIssue.category);
     final categoryIcon =
@@ -355,48 +358,19 @@ class IssueCard extends ConsumerWidget {
                 children: [
                   SocialAction(
                     key: Key('upvote_button_${activeIssue.id}'),
-                    icon: activeIssue.hasUpvoted
+                    icon: like.liked
                         ? Icons.thumb_up_rounded
                         : Icons.thumb_up_outlined,
-                    color: activeIssue.hasUpvoted
+                    color: like.liked
                         ? AppColors.brand
                         : colorScheme.onSurfaceVariant,
-                    backgroundColor: activeIssue.hasUpvoted
+                    backgroundColor: like.liked
                         ? AppColors.brand.withValues(alpha: 0.12)
                         : Colors.transparent,
-                    label: Text('${activeIssue.upvotesCount}'),
-                    onTap: () async {
-                      final coords = await ref.read(voterLocationProvider)();
-                      if (coords == null) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text(context.tr('location_unavailable')),
-                            ),
-                          );
-                        }
-                        return;
-                      }
-                      try {
-                        await ref
-                            .read(multiTypeFeedProvider.notifier)
-                            .toggleUpvote(
-                              activeIssue.id,
-                              coords.lat,
-                              coords.lng,
-                              currentlyUpvoted: activeIssue.hasUpvoted,
-                            );
-                      } catch (err) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(upvoteErrorMessage(err)),
-                            ),
-                          );
-                        }
-                      }
-                    },
+                    label: Text('${like.count}'),
+                    onTap: () => ref.read(likeSyncProvider.notifier).toggle(
+                      activeIssue.id, like, context.tr('location_unavailable'),
+                    ),
                   ),
                   const SizedBox(width: 4),
                   SocialAction(

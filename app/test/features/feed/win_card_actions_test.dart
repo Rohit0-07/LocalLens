@@ -22,7 +22,8 @@ class _CountingFeedRepository extends FakeFeedRepository {
     required double longitude,
   }) async {
     upvoteCalls++;
-    return super.upvoteIssue(issueId, latitude: latitude, longitude: longitude);
+    return (await super.upvoteIssue(issueId, latitude: latitude, longitude: longitude))
+        .copyWith(hasUpvoted: true, upvotesCount: 1);
   }
 }
 
@@ -130,6 +131,7 @@ void main() {
     );
 
     await tester.tap(upvoteButton);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(repo.upvoteCalls, 1);
@@ -141,6 +143,7 @@ void main() {
 
     // Tapping again removes the upvote.
     await tester.tap(upvoteButton);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.thumb_up_outlined), findsOneWidget);

@@ -16,6 +16,7 @@ import '../../../compose/data/media_service.dart';
 import '../../../civic/presentation/civic_directory_screens.dart';
 import '../../../feed/domain/issue.dart';
 import '../../../feed/presentation/feed_providers.dart';
+import '../../../feed/presentation/like_sync.dart';
 import '../../../rep_dashboard/presentation/rep_dashboard_providers.dart';
 import '../widgets/assigned_authority_card.dart';
 import '../widgets/audit_timeline_card.dart';
@@ -128,6 +129,8 @@ class IssueDetailScreen extends ConsumerWidget {
           ),
         ),
         data: (issue) {
+          final like = ref.watch(likeSyncProvider.select((likes) => likes[issue.id])) ??
+              (liked: issue.hasUpvoted, count: issue.upvotesCount);
           final officialResponses =
               ref.watch(officialResponsesProvider(issueId)).asData?.value ?? [];
 
@@ -247,40 +250,20 @@ class IssueDetailScreen extends ConsumerWidget {
                     ),
                     OutlinedButton.icon(
                       key: Key('upvote_button_${issue.id}'),
-                      onPressed: () async {
-                        final coords = await _resolveVoterLocation(context, ref);
-                        if (coords == null) return;
-                        try {
-                          await ref
-                              .read(multiTypeFeedProvider.notifier)
-                              .toggleUpvote(
-                                issue.id,
-                                coords.lat,
-                                coords.lng,
-                                currentlyUpvoted: issue.hasUpvoted,
-                              );
-                          ref.invalidate(singleIssueProvider(issueId));
-                        } catch (err) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(upvoteErrorMessage(err)),
-                              ),
-                            );
-                          }
-                        }
-                      },
+                      onPressed: () => ref.read(likeSyncProvider.notifier).toggle(
+                        issue.id, like, context.tr('location_unavailable'),
+                      ),
                       icon: Icon(
-                        issue.hasUpvoted
+                        like.liked
                             ? Icons.thumb_up
                             : Icons.thumb_up_outlined,
                         size: 18,
-                        color: issue.hasUpvoted
+                        color: like.liked
                             ? Theme.of(context).colorScheme.primary
                             : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       label: Text(
-                        '${issue.upvotesCount}',
+                        '${like.count}',
                         style:
                             Theme.of(context).textTheme.labelMedium?.copyWith(
                                   color: issue.hasUpvoted

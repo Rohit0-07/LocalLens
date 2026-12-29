@@ -62,9 +62,12 @@ class _FakeFeedRepository implements FeedRepository {
   @override
   Future<Issue> voteQuorum({required int issueId, required String vote, required double latitude, required double longitude, String? reason}) => throw UnimplementedError();
   @override
-  Future<Issue> upvoteIssue(int issueId, {required double latitude, required double longitude}) => throw UnimplementedError();
+  Future<Issue> upvoteIssue(int issueId, {required double latitude, required double longitude}) => toggleUpvote(issueId, latitude: latitude, longitude: longitude, currentlyUpvoted: false);
   @override
-  Future<Issue> removeUpvote(int issueId) => throw UnimplementedError();
+  Future<Issue> removeUpvote(int issueId) async {
+    votes.add(true);
+    return _issue(issueId);
+  }
   @override
   Future<Issue> toggleUpvote(int issueId, {required double latitude, required double longitude, required bool currentlyUpvoted}) async {
     votes.add(currentlyUpvoted);
@@ -103,9 +106,11 @@ void main() {
       expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
     }
     await tester.tap(like);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.descendant(of: like, matching: find.byIcon(Icons.thumb_up_rounded)), findsOneWidget);
     await tester.tap(like);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(repository.votes, [false, true]);
 
