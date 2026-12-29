@@ -43,7 +43,7 @@ class UserSettings {
     this.syncWorkerIntervalMinutes = 15,
     this.offlineCacheSizeMb = 18.4,
     this.profileAlias = '',
-    this.showDisplayName = true,
+    this.showDisplayName = false,
   });
 
   UserSettings copyWith({
@@ -134,7 +134,7 @@ class UserSettings {
       offlineCacheSizeMb:
           (json['offlineCacheSizeMb'] as num?)?.toDouble() ?? 18.4,
       profileAlias: json['profileAlias'] as String? ?? '',
-      showDisplayName: json['showDisplayName'] as bool? ?? true,
+      showDisplayName: json['showDisplayName'] as bool? ?? false,
     );
   }
 }

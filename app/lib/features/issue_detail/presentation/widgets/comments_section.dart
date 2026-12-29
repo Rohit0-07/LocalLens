@@ -378,7 +378,7 @@ class _CommentsSectionState extends ConsumerState<CommentsSection> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${context.tr('comments_replying_to')} ${_replyingTo!.anonId}',
+                    '${context.tr('comments_replying_to')} ${_replyingTo!.authorLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(

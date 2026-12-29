@@ -965,6 +965,19 @@ async def remove_upvote_issue(
     return await _reloaded_issue(session, issue_id, viewer)
 
 
+def _comment_response(comment: Comment, *, is_author: bool) -> CommentResponse:
+    return CommentResponse(
+        id=comment.id,
+        issue_id=comment.issue_id,
+        parent_id=comment.parent_id,
+        anon_id=None if comment.author_display_name else comment.anon_id,
+        author_display_name=comment.author_display_name,
+        content=comment.content,
+        created_at=comment.created_at,
+        is_author=is_author,
+    )
+
+
 async def post_comment(
     session: AsyncSession,
     issue_id: int,
@@ -1004,6 +1017,8 @@ async def post_comment(
         parent_id=payload.parent_id,
         author_id=user.id,
         anon_id=anon_id,
+        author_display_name=((user.display_name or "").strip() or None)
+        if payload.show_display_name else None,
         content=payload.content,
     )
     session.add(comment)
@@ -1011,16 +1026,7 @@ async def post_comment(
     await session.commit()
     await session.refresh(comment)
 
-    return CommentResponse(
-        id=comment.id,
-        issue_id=comment.issue_id,
-        parent_id=comment.parent_id,
-        anon_id=comment.anon_id,
-        content=comment.content,
-        created_at=comment.created_at,
-        is_author=True,
-        replies=[],
-    )
+    return _comment_response(comment, is_author=True)
 
 
 async def get_comments(
@@ -1047,17 +1053,7 @@ async def get_comments(
 
     for c in comments:
         is_author = user_id is not None and c.author_id == user_id
-        c_resp = CommentResponse(
-            id=c.id,
-            issue_id=c.issue_id,
-            parent_id=c.parent_id,
-            anon_id=c.anon_id,
-            content=c.content,
-            created_at=c.created_at,
-            is_author=is_author,
-            replies=[],
-        )
-        comments_map[c.id] = c_resp
+        comments_map[c.id] = _comment_response(c, is_author=is_author)
 
     for c in comments:
         c_resp = comments_map[c.id]

@@ -59,6 +59,12 @@ class FakeLocalStoreForSettings implements LocalStore {
   bool clearedSession = false;
 
   @override
+  String? restoreAccessToken() => clearedSession ? null : 'token';
+
+  @override
+  String? restoreUserId() => clearedSession ? null : '1';
+
+  @override
   String? getString(String key) => _data[key];
 
   @override

@@ -151,9 +151,9 @@ class _CommentBubble extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final initial = comment.anonId.isEmpty
+    final initial = comment.authorLabel.isEmpty
         ? '?'
-        : comment.anonId.toString().characters.first.toUpperCase();
+        : comment.authorLabel.characters.first.toUpperCase();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,7 +167,7 @@ class _CommentBubble extends ConsumerWidget {
                 key: Key('commentAuthor_${comment.id}'),
                 onTap: comment.userId != null
                     ? () => openReporterProfile(context, ref, comment.userId)
-                    : () {
+                    : comment.authorDisplayName != null ? null : () {
                         ScaffoldMessenger.of(context).hideCurrentSnackBar();
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
@@ -198,7 +198,7 @@ class _CommentBubble extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        comment.anonId,
+                        comment.authorLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelMedium?.copyWith(

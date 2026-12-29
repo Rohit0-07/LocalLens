@@ -69,6 +69,27 @@ void main() {
       store = FakeProfileIdentityLocalStore();
     });
 
+    test('publishing identity selection is explicit and account scoped', () async {
+      await store.setString('user_settings_json', '{"showDisplayName":true}');
+      final author = UserSettingsNotifier(store, 42);
+      addTearDown(author.dispose);
+      final choices = <bool>[];
+      author.addListener((settings) => choices.add(settings.showDisplayName));
+      expect(choices, [false]);
+      expect(store.getString('show_comment_display_name:42'), isNull);
+      await author.setShowDisplayName(true);
+      expect(choices, [false, true]);
+      expect(store.getString('show_comment_display_name:42'), 'true');
+      final other = UserSettingsNotifier(store, 43);
+      addTearDown(other.dispose);
+      final otherChoices = <bool>[];
+      other.addListener((settings) => otherChoices.add(settings.showDisplayName));
+      expect(otherChoices, [false]);
+      await other.setShowDisplayName(false);
+      expect(store.getString('show_comment_display_name:42'), 'true');
+      expect(store.getString('show_comment_display_name:43'), 'false');
+    });
+
     Widget buildProfileApp({
       required Session session,
       UserProfile? profile,
@@ -120,6 +141,7 @@ void main() {
 
     testWidgets('Profile shows bio under the display name', (tester) async {
       const session = Session(accessToken: 'token', userId: 42, isGuest: false);
+      await store.setString('show_comment_display_name:42', 'true');
       await tester.pumpWidget(buildProfileApp(session: session));
       await tester.pumpAndSettle();
 
@@ -217,19 +239,17 @@ void main() {
       await tester.pumpWidget(buildProfileApp(session: session));
       await tester.pumpAndSettle();
 
-      // Default shows the display name.
+      expect(find.text('anon_123'), findsOneWidget);
+      expect(find.text('Alice'), findsNothing);
+
+      await tester.tap(find.text('Display Name'));
+      await tester.pumpAndSettle();
       expect(find.text('Alice'), findsOneWidget);
 
-      // Switch to Anon ID.
       await tester.tap(find.text('Anon ID'));
       await tester.pumpAndSettle();
       expect(find.text('anon_123'), findsOneWidget);
       expect(find.text('Alice'), findsNothing);
-
-      // Switch back to Display Name.
-      await tester.tap(find.text('Display Name'));
-      await tester.pumpAndSettle();
-      expect(find.text('Alice'), findsOneWidget);
     });
 
     testWidgets(
