@@ -105,7 +105,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               FilledButton.tonal(
                 onPressed: () {
                   ref.invalidate(userProfileProvider);
-                  ref.invalidate(myIssuesProvider);
+                  invalidateMyIssues(ref);
                 },
                 child: Text(context.tr('action_retry')),
               ),
@@ -116,7 +116,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(userProfileProvider);
-              ref.invalidate(myIssuesProvider);
+              invalidateMyIssues(ref);
+              await AsyncValue.guard(() => Future.wait([
+                ref.read(userProfileProvider.future),
+                ref.read(myIssuesProvider.future),
+              ]));
             },
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -658,8 +662,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 FilledButton.tonal(
-                                  onPressed: () =>
-                                      ref.refresh(myIssuesProvider),
+                                  onPressed: () => invalidateMyIssues(ref),
                                   child: Text(context.tr('action_retry')),
                                 ),
                               ],
@@ -1045,7 +1048,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     try {
       await ref.read(feedRepositoryProvider).deleteIssue(issue.id);
       if (!mounted) return;
-      ref.invalidate(myIssuesProvider);
+      invalidateMyIssues(ref);
       ref.invalidate(userProfileProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

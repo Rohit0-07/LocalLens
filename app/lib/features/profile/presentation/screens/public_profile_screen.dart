@@ -69,8 +69,7 @@ class PublicProfileScreen extends ConsumerWidget {
               const SizedBox(height: 12),
               FilledButton.tonal(
                 onPressed: () {
-                  ref.invalidate(publicProfileProvider(userId));
-                  ref.invalidate(publicUserIssuesProvider(userId));
+                  invalidatePublicProfile(ref, userId);
                 },
                 child: Text(context.tr('action_retry')),
               ),
@@ -83,8 +82,8 @@ class PublicProfileScreen extends ConsumerWidget {
 
           return RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(publicProfileProvider(userId));
-              ref.invalidate(publicUserIssuesProvider(userId));
+              invalidatePublicProfile(ref, userId);
+              await ref.read(publicProfileProvider(userId).future);
             },
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),

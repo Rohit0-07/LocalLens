@@ -153,7 +153,11 @@ void main() {
 
     Iterable<String> imageUrls() => tester
         .widgetList<Image>(find.byType(Image))
-        .map((image) => (image.image as NetworkImage).url);
+        .map((image) {
+          final provider = image.image;
+          final source = provider is ResizeImage ? provider.imageProvider : provider;
+          return (source as NetworkImage).url;
+        });
 
     await tester.pumpWidget(
       const MediaUrlScope(
@@ -161,6 +165,12 @@ void main() {
         child: app,
       ),
     );
+    for (final image in tester.widgetList<Image>(find.byType(Image))) {
+      final thumbnail = image.image as ResizeImage;
+      expect(thumbnail.width, 1024);
+      expect(thumbnail.height, 1024);
+      expect(thumbnail.policy, ResizeImagePolicy.fit);
+    }
     expect(
       imageUrls(),
       containsAll([

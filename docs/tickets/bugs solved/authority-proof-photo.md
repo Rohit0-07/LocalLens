@@ -1,6 +1,6 @@
 # AND-07 — Show the authority's proof photo during verification
 
-Status: Ready for review
+Status: Done (merged in PR #21)
 
 ## Summary
 
