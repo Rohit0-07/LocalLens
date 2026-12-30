@@ -22,7 +22,7 @@ broader UX improvements.
 | [AND-12](bugs%20solved/issue-flagging.md) | P1 | Flagging needs per-profile deduplication and visible details | Merged. One flag per profile, with public counts by category and private report details. |
 | [AND-13](mobile-ui-polish.md) | P3 | General UI and UX polish | Review the primary on-device flows for usability, spacing, hierarchy, and control placement. Agree on the specific screens and changes before implementation. |
 | [AND-14](bugs%20solved/location-state.md) | P1 | Repeated location requests and false location-services prompt | Merged. Shared GPS fixes, visible-only map polling, and distinct failure messages. |
-| [AND-15](issue-card-metadata.md) | P2 | Issue-card metadata overflows at narrow widths in widget tests | Check `issueHeaderMeta` on a 320 logical-pixel viewport with an older road issue. The Flutter test font produced a 72-pixel horizontal overflow. Confirm with the device font and keep the category, ward and timestamp readable. |
+| [AND-15](bugs%20solved/issue-card-metadata.md) | P2 | Issue-card metadata overflows at narrow widths in widget tests | Merged. Category, ward and timestamp wrap at 320 logical pixels with enlarged text. |
 
 AND-08 covers general local caching. AND-10 covers bounded feed and reel prefetch.
 AND-03 stores navigation history on the device.

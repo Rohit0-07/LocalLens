@@ -1,6 +1,6 @@
 # AND-15 — Fit issue-card metadata on narrow screens
 
-Status: Ready for review
+Status: Done (PR #29)
 
 ## Summary
 
