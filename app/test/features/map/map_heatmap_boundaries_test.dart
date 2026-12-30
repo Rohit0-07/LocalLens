@@ -63,8 +63,13 @@ class MockWardRepository extends Mock implements WardRepository {}
 
 /// Instantly returns null so the notifier constructor doesn't block on GPS.
 class _ImmediateNullLocationService implements LocationService {
+  int reads = 0;
+
   @override
-  Future<Position?> getCurrentPosition() async => null;
+  Future<Position?> getCurrentPosition() async {
+    reads++;
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -129,6 +134,7 @@ final sampleWard1 = WardSummaryOut(
 ProviderContainer buildContainer({
   required MockMapApi mapApi,
   required MockWardRepository wardRepo,
+  LocationService? location,
 }) {
   final container = ProviderContainer(
     overrides: [
@@ -137,7 +143,7 @@ ProviderContainer buildContainer({
       ),
       mapApiProvider.overrideWithValue(mapApi),
       wardRepositoryProvider.overrideWithValue(wardRepo),
-      locationServiceProvider.overrideWithValue(_ImmediateNullLocationService()),
+      locationServiceProvider.overrideWithValue(location ?? _ImmediateNullLocationService()),
     ],
   );
   addTearDown(container.dispose);
@@ -391,6 +397,42 @@ void main() {
         await unmountMap(tester);
       },
     );
+
+    testWidgets('hidden map stops polling and uses one initial fix', (tester) async {
+      var pinReads = 0;
+      final location = _ImmediateNullLocationService();
+      when(() => mockMapApi.getMapPins(
+        minLat: any(named: 'minLat'), maxLat: any(named: 'maxLat'),
+        minLng: any(named: 'minLng'), maxLng: any(named: 'maxLng'),
+        category: any(named: 'category'), status: any(named: 'status'),
+      )).thenAnswer((_) async {
+        pinReads++;
+        return [buildPin(id: 101, lat: 19.10, lng: 72.85)];
+      });
+      final container = buildContainer(
+        mapApi: mockMapApi, wardRepo: mockWardRepo, location: location,
+      );
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      await tester.pumpWidget(wrap(container, ValueListenableBuilder<bool>(
+        valueListenable: visible,
+        builder: (_, active, child) => TickerMode(enabled: active, child: child!),
+        child: const MapScreen(),
+      )));
+      await tester.pump();
+      expect(location.reads, 1);
+      expect(pinReads, 1);
+      visible.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 31));
+      expect(pinReads, 1);
+      visible.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 31));
+      expect(pinReads, 2);
+      expect(location.reads, 1);
+      await unmountMap(tester);
+    });
 
     testWidgets(
       'FE-MAP-06: app resume triggers a refetch',

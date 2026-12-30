@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_lens/core/services/location_service.dart';
 import 'package:local_lens/features/compose/domain/near_duplicate_candidate.dart';
 import 'package:local_lens/features/feed/domain/feed_item.dart';
 import 'package:local_lens/features/feed/domain/feed_repository.dart';
@@ -290,6 +291,31 @@ void main() {
     expect(repository.calls.last.latitude, isNull);
     expect(repository.calls.last.cursor, isNull);
     expect(container.read(multiTypeFeedProvider).value!.map((item) => item.id), isNot(contains(100)));
+  });
+
+  testWidgets('Nearby prompts to turn on services only for a disabled service', (tester) async {
+    final expected = {
+      LocationFailure.servicesDisabled: 'Turn on location services and try again.',
+      LocationFailure.permissionDenied: 'Allow location access for LocalLens in device settings.',
+      LocationFailure.unavailable: "Couldn't get your location. Try again.",
+    };
+    container.read(feedScopeProvider.notifier).state = FeedScope.myWard;
+    location.resolve = () async => throw LocationFailure.servicesDisabled;
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: FeedScreen()),
+    ));
+    await tester.pumpAndSettle();
+    for (final entry in expected.entries) {
+      location.resolve = () async => throw entry.key;
+      await container.read(multiTypeFeedProvider.notifier).refresh();
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      if (entry.key != LocationFailure.servicesDisabled) {
+        expect(find.text(expected[LocationFailure.servicesDisabled]!), findsNothing);
+      }
+    }
+    expect(repository.calls, isEmpty);
   });
 
   testWidgets('Home prefetches once in Nearby Wards and keeps manual retry', (tester) async {

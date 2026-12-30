@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/network_providers.dart';
+import '../../../../core/services/location_service.dart';
 import '../../data/geo_api.dart';
 import '../../domain/device_location_service.dart';
 
@@ -41,7 +42,7 @@ final geoApiProvider = Provider<GeoApi>(
 /// Mock seam for widget tests: override with a fake that returns fixed
 /// coordinates or throws.
 final deviceLocationProvider = Provider<DeviceLocationService>(
-  (ref) => PlatformDeviceLocationService(),
+  (ref) => PlatformDeviceLocationService(ref.watch(locationServiceProvider)),
 );
 
 /// Deterministic reference point (19.1136, 72.8697); never by itself

@@ -61,12 +61,32 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _pollTimer = Timer.periodic(_pollInterval, (_) {
-      if (mounted) {
+  }
+
+  bool _foreground = true;
+
+  bool get _isVisible =>
+      _foreground &&
+      TickerMode.valuesOf(context).enabled &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updatePolling();
+  }
+
+  void _updatePolling() {
+    if (!_isVisible) {
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      return;
+    }
+    _pollTimer ??= Timer.periodic(_pollInterval, (_) {
+      if (mounted && _isVisible) {
         ref.read(mapPinsNotifierProvider.notifier).refreshIfIdle();
       }
     });
-    _centerOnUserLocation();
   }
 
   @override
@@ -79,16 +99,30 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
+    if (!mounted) return;
+    _foreground = state == AppLifecycleState.resumed;
+    _updatePolling();
+    if (_isVisible) {
       ref.read(mapPinsNotifierProvider.notifier).refreshIfIdle();
     }
+  }
+
+  Future<void> _centerOnInitialPosition(MapPinsNotifier notifier) async {
+    final position = await notifier.initialPosition;
+    if (position == null ||
+        !mounted ||
+        !_isVisible ||
+        ref.read(mapPinsNotifierProvider).isBoundsDirty) {
+      return;
+    }
+    _mapController.move(LatLng(position.latitude, position.longitude), 14);
   }
 
   Future<void> _centerOnUserLocation() async {
     try {
       final locationService = ref.read(locationServiceProvider);
-      final position = await locationService.getCurrentPosition();
-      if (position != null && mounted) {
+      final position = await locationService.getFix();
+      if (mounted && _isVisible) {
         _mapController.move(
           LatLng(position.latitude, position.longitude),
           14.0,
@@ -98,8 +132,11 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
               position.longitude,
             );
       }
-    } catch (_) {
-      // Stay at default India centre
+    } on LocationFailure catch (failure) {
+      if (!mounted || !_isVisible) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr(failure.messageKey))),
+      );
     }
   }
 
@@ -206,6 +243,7 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
             options: MapOptions(
               initialCenter: _defaultCenter,
               initialZoom: _defaultZoom,
+              onMapReady: () => _centerOnInitialPosition(mapNotifier),
               onTap: (tapPos, point) {
                 mapNotifier.clearSelectedPin();
                 mapNotifier.clearSelectedWard();

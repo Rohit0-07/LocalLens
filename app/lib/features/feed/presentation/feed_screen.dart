@@ -272,7 +272,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           : Icons.cloud_off_outlined,
                       title: 'Unavailable',
                       message: error is NearbyFeedLocationUnavailable
-                          ? context.tr('location_unavailable')
+                          ? context.tr(error.failure.messageKey)
                           : 'Feed unavailable',
                       actionLabel: 'Retry',
                       onAction: () =>

@@ -201,38 +201,23 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
   }
 
   Future<void> _useMyLocation() async {
-    // Resolve through the same coordinate source the home feed queries so a
-    // locked location always lands inside the feed's radius (see
-    // `geo_providers.feedCoordinatesProvider`). Falls back to the reference
-    // point so a GPS failure still yields a visible issue.
-    double? lockedLat;
-    double? lockedLng;
+    String messageKey;
     try {
-      final coords = await ref.read(feedCoordinatesProvider.future);
-      lockedLat = coords.lat;
-      lockedLng = coords.lng;
+      final coords = await ref.read(deviceLocationProvider).getCurrentCoordinates();
+      if (!mounted) return;
+      final draft = ref.read(composeControllerProvider);
+      await ref.read(composeControllerProvider.notifier).update(
+        draft.copyWith(latitude: coords.lat, longitude: coords.lng),
+      );
+      messageKey = 'compose_location_locked';
+    } on LocationFailure catch (failure) {
+      messageKey = failure.messageKey;
     } catch (_) {
-      try {
-        final locationService = ref.read(locationServiceProvider);
-        final position = await locationService.getCurrentPosition();
-        lockedLat = position?.latitude;
-        lockedLng = position?.longitude;
-      } catch (_) {}
+      messageKey = 'compose_location_unavailable';
     }
-
-    final draft = ref.read(composeControllerProvider);
-    await ref
-        .read(composeControllerProvider.notifier)
-        .update(draft.copyWith(latitude: lockedLat, longitude: lockedLng));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          lockedLat != null && lockedLng != null
-              ? context.tr('compose_location_locked')
-              : context.tr('compose_location_unavailable'),
-        ),
-      ),
+      SnackBar(content: Text(context.tr(messageKey))),
     );
   }
 
