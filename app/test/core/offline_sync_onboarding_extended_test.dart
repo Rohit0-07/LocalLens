@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_lens/core/feedback/app_infrastructure.dart';
 import 'package:local_lens/core/feedback/app_messenger.dart';
+import 'package:local_lens/core/network/api_client.dart';
 import 'package:local_lens/core/network/connectivity.dart';
+import 'package:local_lens/core/network/network_providers.dart';
 import 'package:local_lens/core/network/offline_sync_worker.dart';
 import 'package:local_lens/core/router/app_router.dart';
 import 'package:local_lens/core/router/route_paths.dart';
@@ -110,6 +112,20 @@ class TestConnectivitySource implements ConnectivitySource {
   }
 
   Future<void> close() => _controller.close();
+}
+
+class _ReadinessClient extends ApiClient {
+  _ReadinessClient()
+      : super(baseUrl: 'http://test/api/v1', accessTokenProvider: () => null);
+
+  final requests = <String>[];
+  Future<dynamic> Function() respond = () async => {'status': 'ready'};
+
+  @override
+  Future<dynamic> getJson(String path, {Map<String, dynamic>? query}) {
+    requests.add(path);
+    return respond();
+  }
 }
 
 class _PendingFeedRepository extends FakeFeedRepository {
@@ -333,6 +349,97 @@ void main() {
   });
 
   group('FE-INFRA-03: OfflineSyncWorker automatically calls OfflineOutboxQueue.flush() on reconnection', () {
+    testWidgets('outage keeps drafts queued until readiness recovers without a network change', (tester) async {
+      final connectivity = TestConnectivitySource();
+      addTearDown(connectivity.close);
+      final client = _ReadinessClient();
+      final container = ProviderContainer(overrides: [
+        connectivitySourceProvider.overrideWithValue(connectivity),
+        apiClientProvider.overrideWithValue(client),
+        localStoreProvider.overrideWithValue(ExtendedTestLocalStore()),
+        feedRepositoryProvider.overrideWithValue(FakeFeedRepository()),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(sessionProvider.notifier).signIn(
+        const Session(accessToken: 'owner', userId: 1),
+      );
+      final outbox = container.read(offlineOutboxProvider);
+      await outbox.enqueue(const ComposeDraft(id: 'queued', title: 'Streetlight'));
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: OfflineSyncWorker()),
+      ));
+
+      client.respond = () async => throw Exception('503');
+      connectivity.emit(NetworkStatus.online);
+      await tester.pump();
+      await tester.pump();
+      expect(outbox.pendingCount, 1);
+      expect(client.requests, ['/ready']);
+      expect(container.read(appMessengerProvider), isEmpty);
+
+      client.respond = () async => {'status': 'ok'};
+      await tester.pump(const Duration(seconds: 5));
+      expect(outbox.pendingCount, 1);
+      expect(client.requests, hasLength(2));
+      client.respond = () async => {'status': 'ready'};
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pump();
+      expect(outbox.pendingCount, 0);
+      await tester.pump(const Duration(minutes: 5));
+      expect(client.requests, hasLength(3));
+    });
+
+    for (final change in ['disconnect', 'account switch']) {
+      testWidgets('ignores late readiness after a $change', (tester) async {
+        final connectivity = TestConnectivitySource();
+        addTearDown(connectivity.close);
+        final probe = Completer<Map<String, String>>();
+        final client = _ReadinessClient()..respond = () => probe.future;
+        final container = ProviderContainer(overrides: [
+          connectivitySourceProvider.overrideWithValue(connectivity),
+          apiClientProvider.overrideWithValue(client),
+          localStoreProvider.overrideWithValue(ExtendedTestLocalStore()),
+          feedRepositoryProvider.overrideWithValue(FakeFeedRepository()),
+        ]);
+        addTearDown(container.dispose);
+        final sessions = container.read(sessionProvider.notifier);
+        const owner = Session(accessToken: 'owner', userId: 1);
+        await sessions.signIn(owner);
+        await tester.pumpWidget(UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: OfflineSyncWorker()),
+        ));
+        connectivity.emit(NetworkStatus.online);
+        await tester.pump();
+        expect(client.requests, isEmpty);
+        connectivity.emit(NetworkStatus.offline);
+        await tester.pump();
+        await container.read(offlineOutboxProvider).enqueue(
+          const ComposeDraft(id: 'original', title: 'Streetlight'),
+        );
+        connectivity.emit(NetworkStatus.online);
+        await tester.pump();
+        expect(client.requests, ['/ready']);
+        if (change == 'disconnect') {
+          connectivity.emit(NetworkStatus.offline);
+        } else {
+          await sessions.signIn(const Session(accessToken: 'other', userId: 2));
+          await container.read(offlineOutboxProvider).enqueue(
+            const ComposeDraft(id: 'other', title: 'Other report'),
+          );
+        }
+        await tester.pump();
+        probe.complete({'status': 'ready'});
+        await tester.pump();
+        await tester.pump(const Duration(minutes: 5));
+        expect(client.requests, hasLength(1));
+        expect(container.read(offlineOutboxProvider).pendingCount, 1);
+        await sessions.signIn(owner);
+        expect(container.read(offlineOutboxProvider).pendingCount, 1);
+      });
+    }
+
     testWidgets('flushes outbox queue when network transitions from offline to online', (tester) async {
       final connectivitySource = TestConnectivitySource();
       addTearDown(connectivitySource.close);
@@ -341,6 +448,7 @@ void main() {
       final fakeFeedRepo = FakeFeedRepository();
       final container = ProviderContainer(
         overrides: [
+          apiClientProvider.overrideWithValue(_ReadinessClient()),
           connectivitySourceProvider.overrideWithValue(connectivitySource),
           localStoreProvider.overrideWithValue(store),
           feedRepositoryProvider.overrideWithValue(fakeFeedRepo),
@@ -405,6 +513,7 @@ void main() {
       addTearDown(connectivity.close);
       final repository = _PendingFeedRepository();
       final container = ProviderContainer(overrides: [
+        apiClientProvider.overrideWithValue(_ReadinessClient()),
         connectivitySourceProvider.overrideWithValue(connectivity),
         localStoreProvider.overrideWithValue(ExtendedTestLocalStore()),
         feedRepositoryProvider.overrideWithValue(repository),

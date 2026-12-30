@@ -1,6 +1,6 @@
 # Save reports, civic tags and attachment links in one transaction
 
-Status: Ready for review
+Status: Done (PR #30)
 
 ## Summary
 
