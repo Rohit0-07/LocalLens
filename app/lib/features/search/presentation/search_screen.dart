@@ -73,6 +73,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       context,
       initial: ref.read(searchFiltersProvider),
     );
+    if (!mounted) return;
     if (result != null) {
       ref.read(searchFiltersProvider.notifier).apply(result);
       final query = _controller.text.trim();
@@ -92,20 +93,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final results = ref.watch(searchResultsProvider);
     final filters = ref.watch(searchFiltersProvider);
     final filtersActive = filters.isActive;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 64,
+        titleSpacing: 8,
         title: TextField(
           key: const Key('searchField'),
           controller: _controller,
           autofocus: true,
           textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            hintText: 'Search issues, categories, wards',
-            border: InputBorder.none,
+          decoration: InputDecoration(
+            hintText: context.tr('search_field_label'),
+            prefixIcon: const Icon(Icons.search),
+            isDense: true,
           ),
           onChanged: _onQueryChanged,
           onSubmitted: (text) {
+            _debounce?.cancel();
             final trimmed = text.trim();
             if (trimmed.isNotEmpty) {
               _lastQuery = trimmed;
@@ -114,100 +120,84 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           },
         ),
         actions: [
-          IconButton(
+          IconButton.filledTonal(
             key: const Key('filterButton'),
             tooltip: context.tr('filter_title'),
             icon: filtersActive
-                ? Badge(smallSize: 8, child: const Icon(Icons.tune))
+                ? const Badge(smallSize: 8, child: Icon(Icons.tune))
                 : const Icon(Icons.tune),
             onPressed: _openFilters,
           ),
-          if (filtersActive)
-            TextButton(
-              key: const Key('clearFiltersButton'),
-              onPressed: _clearFilters,
-              child: Text(context.tr('search_clear_filters')),
-            ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
         ],
       ),
-      body: Column(
-        children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: TextButton.icon(
-                key: const Key('searchOfficialsButton'),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const OfficialsSearchScreen(),
-                )),
-                icon: const Icon(Icons.badge_outlined),
-                label: Text(context.tr('civic_officials')),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 112),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.tonalIcon(
+                        key: const Key('searchOfficialsButton'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.secondaryContainer,
+                          foregroundColor: colors.onSecondaryContainer,
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const OfficialsSearchScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.badge_outlined),
+                        label: Text(context.tr('civic_officials')),
+                      ),
+                      if (filtersActive)
+                        TextButton(
+                          key: const Key('clearFiltersButton'),
+                          onPressed: _clearFilters,
+                          child: Text(context.tr('search_clear_filters')),
+                        ),
+                      if (filters.ward case final ward?)
+                        InputChip(
+                          avatar: const Icon(Icons.location_city_outlined),
+                          label: Text(StringFormatters.formatWard(ward)),
+                          deleteButtonTooltipMessage: context.tr('search_remove_ward'),
+                          onDeleted: () {
+                            ref.read(searchFiltersProvider.notifier).setWard(null);
+                            _runSearch(_controller.text.trim());
+                          },
+                        ),
+                      if (filters.account case final account?)
+                        InputChip(
+                          label: Text('@$account'),
+                          deleteButtonTooltipMessage: context.tr('search_remove_account'),
+                          onDeleted: () {
+                            ref.read(searchFiltersProvider.notifier).apply(filters.copyWith(account: null));
+                            _runSearch(_controller.text.trim());
+                          },
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          // ── Active Ward Filter Display ─────────────────────
-          if (filters.ward != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3),
-              child: Row(
-                children: [
-                  const Icon(Icons.location_city, size: 16),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Ward: ${StringFormatters.formatWard(filters.ward)}',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () {
-                      ref.read(searchFiltersProvider.notifier).setWard(null);
-                      _runSearch(_controller.text.trim());
-                    },
-                    child: const Icon(Icons.close, size: 16),
-                  ),
-                ],
-              ),
+            Expanded(
+              child: query.isEmpty && !filtersActive
+                  ? _buildPreloadedBody(recents)
+                  : _buildResultsBody(results),
             ),
-          // ── Active Account Filter Display ──────────────────
-          if (filters.account != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              color: Theme.of(context).colorScheme.secondaryContainer.withValues(alpha: 0.3),
-              child: Row(
-                children: [
-                  const Icon(Icons.alternate_email_rounded, size: 16),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Account: @${filters.account}',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () {
-                      ref.read(searchFiltersProvider.notifier).apply(filters.copyWith(account: null));
-                      _runSearch(_controller.text.trim());
-                    },
-                    child: const Icon(Icons.close, size: 16),
-                  ),
-                ],
-              ),
-            ),
-          // ── Body ──────────────────────────────────────────
-          Expanded(
-            child: query.isEmpty && !filtersActive
-                ? _buildPreloadedBody(recents)
-                : _buildResultsBody(results),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

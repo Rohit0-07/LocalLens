@@ -19,6 +19,39 @@ class _FakeLocationService implements LocationService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('report actions stay reachable while the form scrolls', (tester) async {
+    tester.view.physicalSize = const Size(320, 620);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...mockOverrides(
+            authRepository: FakeAuthRepository(),
+            feedRepository: FakeFeedRepository(),
+          ),
+          locationServiceProvider.overrideWithValue(_FakeLocationService()),
+        ],
+        child: const MaterialApp(home: ComposeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final publish = find.byKey(const Key('compose_submit'));
+    final draft = find.byKey(const Key('saveAsDraftButton'));
+    expect(tester.widget<FilledButton>(publish).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('compose_title')), 'Broken streetlight');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(publish).onPressed, isNotNull);
+    final position = tester.getCenter(publish);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(publish), position);
+    expect(draft.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('Gallery disabled (camera-only capture)', () {
     testWidgets('ComposeScreen renders without openGalleryButton', (tester) async {
       await tester.pumpWidget(

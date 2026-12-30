@@ -94,7 +94,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: Colors.red),
+              Icon(Icons.error_outline, size: 48, color: colorScheme.error),
               const SizedBox(height: 12),
               Text(
                 'Failed to load profile',
@@ -213,13 +213,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       Icons.edit_outlined,
                                       size: 16,
                                     ),
-                                    tooltip: 'Edit Name',
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 26,
-                                      minHeight: 26,
-                                    ),
+                                    tooltip: context.tr('profile_edit_name'),
                                   ),
                                 ],
                               ],
@@ -490,7 +484,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             Icons.drafts_outlined,
                             color: colorScheme.primary,
                           ),
-                          title: const Text('Drafts'),
+                          title: Text(context.tr('compose_drafts')),
                           subtitle: Text(
                             (draftsCount ?? 0) > 0
                                 ? '$draftsCount saved'

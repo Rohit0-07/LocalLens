@@ -14,6 +14,14 @@ ThemeData buildAppTheme(Brightness brightness) {
     brightness: brightness,
     primary: isDark ? AppColors.brandDarkMode : AppColors.brand,
     onPrimary: isDark ? AppColors.brandDeep : Colors.white,
+    secondary: isDark ? const Color(0xFFFFBB78) : const Color(0xFF82430C),
+    onSecondary: isDark ? const Color(0xFF412200) : Colors.white,
+    secondaryContainer: isDark
+        ? const Color(0xFF633507)
+        : const Color(0xFFFFDDB8),
+    onSecondaryContainer: isDark
+        ? const Color(0xFFFFE5C8)
+        : const Color(0xFF412200),
   );
 
   final base = ThemeData(
@@ -73,20 +81,17 @@ ThemeData buildAppTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: isDark
-          ? const Color(0xFF161616)
-          : scheme.surfaceContainerLowest.withValues(alpha: 0.4),
+      fillColor: scheme.surfaceContainerLowest,
+      hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+      labelStyle: TextStyle(color: scheme.onSurfaceVariant),
+      floatingLabelStyle: TextStyle(color: scheme.primary),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: isDark ? AppColors.darkBorder : scheme.outlineVariant,
-        ),
+        borderSide: BorderSide(color: scheme.outline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: isDark ? AppColors.darkBorder : scheme.outlineVariant,
-        ),
+        borderSide: BorderSide(color: scheme.outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -123,15 +128,14 @@ ThemeData buildAppTheme(Brightness brightness) {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 48),
         foregroundColor: scheme.primary,
-        side: BorderSide(
-          color: isDark ? AppColors.darkBorder : scheme.outline,
-        ),
+        side: BorderSide(color: isDark ? AppColors.darkBorder : scheme.outline),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
         foregroundColor: scheme.primary,
         textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
@@ -161,6 +165,9 @@ ThemeData buildAppTheme(Brightness brightness) {
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
     listTileTheme: ListTileThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),

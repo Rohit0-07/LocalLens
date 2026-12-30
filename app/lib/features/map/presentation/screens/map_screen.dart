@@ -188,7 +188,7 @@ class _MapScreenState extends ConsumerState<MapScreen> with WidgetsBindingObserv
         actions: [
           IconButton(
             icon: const Icon(Icons.my_location),
-            tooltip: 'My location (India GPS)',
+            tooltip: context.tr('map_center_location'),
             onPressed: _centerOnUserLocation,
           ),
           IconButton(
