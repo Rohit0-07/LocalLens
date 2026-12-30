@@ -67,6 +67,8 @@ Use two synthetic accounts in an isolated test. Verify that a mismatched owner, 
 
 ### 05 · Report creation can partially succeed
 
+Implementation is tracked in [atomic report creation](atomic-report-create.md).
+
 [Issue creation](../../backend/app/features/issues/service.py#L363-L381) commits before media linking. A later failure can leave a saved report with unlinked uploads, and a retry can duplicate the report.
 
 Inject a failure between the writes in a disposable integration test. Require atomic changes and one stable result per account and draft ID after a lost response.

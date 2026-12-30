@@ -286,8 +286,8 @@ async def _link_media_to_issue(
 
     Media rows whose ``url`` or ``thumbnail_url`` matches one of the issue's
     media URLs get ``issue_id`` set so the media library can enforce
-    delete-after-publish semantics. Lazy-imports ``Media`` to match the
-    existing style in this module.
+    delete-after-publish semantics. The report creation transaction owns the
+    commit.
     """
     urls = set(media_urls)
     if not urls:
@@ -300,8 +300,6 @@ async def _link_media_to_issue(
     for media in media_rows:
         if media.issue_id is None:
             media.issue_id = issue.id
-    if media_rows:
-        await session.commit()
 
 
 async def create_issue(
@@ -390,17 +388,18 @@ async def create_issue(
     )
     session.add(issue)
     tags = await civic_service.assign_tags(session, civic_wards, payload.category)
+    await session.flush()
     if tags:
-        await session.flush()
         session.add_all(
             IssueCivicTag(
                 issue_id=issue.id, role=tag.role, office_id=tag.id, snapshot=tag.model_dump(),
             )
             for tag in tags
         )
-    await session.commit()
     await _link_media_to_issue(session, issue, media_urls_list)
-    return await _reloaded_issue(session, issue.id, viewer)
+    created = await _reloaded_issue(session, issue.id, viewer)
+    await session.commit()
+    return created
 
 
 async def list_issues_near(
