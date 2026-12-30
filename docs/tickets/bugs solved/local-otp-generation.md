@@ -1,6 +1,6 @@
 # AND-11 — Generate phone and email OTPs for local sign-in
 
-Status: Ready for review
+Status: Done (PR #25)
 
 ## Summary
 

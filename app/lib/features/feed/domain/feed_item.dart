@@ -1,3 +1,4 @@
+import '../../issues/domain/flag_summary.dart';
 import '../../ward/domain/local_talk_post.dart';
 import 'issue.dart';
 import 'notice.dart';
@@ -27,6 +28,7 @@ enum FeedItemType {
 class FeedItem {
   final FeedItemType itemType;
   final Issue? issue;
+  final FlagSummary flagSummary;
   final String? thumbnailUrl;
   final WinItem? win;
   final NoticeItem? notice;
@@ -35,6 +37,7 @@ class FeedItem {
   const FeedItem({
     required this.itemType,
     this.issue,
+    this.flagSummary = const FlagSummary(),
     this.thumbnailUrl,
     this.win,
     this.notice,
@@ -50,6 +53,7 @@ class FeedItem {
         return FeedItem(
           itemType: itemType,
           win: WinItem.fromJson(json),
+          flagSummary: FlagSummary.fromJson(json['flag_summary'] as Map<String, dynamic>?),
         );
       case FeedItemType.notice:
         return FeedItem(
@@ -65,10 +69,18 @@ class FeedItem {
         return FeedItem(
           itemType: FeedItemType.issue,
           issue: Issue.fromJson(json),
+          flagSummary: FlagSummary.fromJson(json['flag_summary'] as Map<String, dynamic>?),
           thumbnailUrl: json['thumbnail_url'] as String?,
         );
     }
   }
+
+  FeedItem withIssue(Issue updated) => FeedItem(
+    itemType: FeedItemType.issue,
+    issue: updated,
+    thumbnailUrl: thumbnailUrl,
+    flagSummary: flagSummary,
+  );
 
   int get id {
     switch (itemType) {

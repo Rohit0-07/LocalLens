@@ -12,11 +12,11 @@ import '../../../../core/utils/relative_time.dart';
 import '../../../../core/utils/string_formatters.dart';
 import '../../../../shared/widgets/media_preview_widget.dart';
 import '../../../../shared/widgets/status_badge.dart';
-import '../../../auth/presentation/auth_providers.dart';
-import '../../../auth/presentation/widgets/guest_guard.dart';
 import '../../../issue_detail/presentation/widgets/comments_section.dart';
+import '../../../issues/domain/flag_summary.dart';
+import '../../../issues/presentation/providers/flag_issue_provider.dart';
 import '../../../issues/presentation/widgets/flag_issue_dialog.dart';
-import '../../domain/feed_item.dart';
+import '../../../issues/presentation/widgets/flag_summary_button.dart';
 import '../../domain/issue.dart';
 import '../feed_providers.dart';
 import '../like_sync.dart';
@@ -49,11 +49,10 @@ class IssueCard extends ConsumerWidget {
     final isDark = theme.brightness == Brightness.dark;
     final colorScheme = theme.colorScheme;
     final multiFeed = ref.watch(multiTypeFeedProvider);
-    final multiIssue = multiFeed.asData?.value
-        .where((item) => item.itemType == FeedItemType.issue)
-        .map((item) => item.issue)
-        .firstWhere((i) => i?.id == issue.id, orElse: () => null);
-    final activeIssue = multiIssue ?? issue;
+    final post = multiFeed.asData?.value
+        .where((item) => item.issue?.id == issue.id).firstOrNull;
+    final activeIssue = post?.issue ?? issue;
+    final flags = watchFlags(ref, issue.id, post?.flagSummary ?? const FlagSummary());
     final like = ref.watch(likeSyncProvider.select((likes) => likes[activeIssue.id])) ??
         (liked: activeIssue.hasUpvoted, count: activeIssue.upvotesCount);
 
@@ -198,47 +197,10 @@ class IssueCard extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  PopupMenuButton<String>(
-                    key: Key('issueCardOverflow_${activeIssue.id}'),
-                    icon: Icon(
-                      Icons.more_horiz_rounded,
-                      size: 20,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    itemBuilder: (context) => [
-                      PopupMenuItem<String>(
-                        key: Key('flagIssueOption_${activeIssue.id}'),
-                        value: 'flag',
-                        onTap: () {
-                          final session = ref.read(sessionProvider);
-                          final isGuestUser =
-                              session == null || session.isGuest;
-                          if (isGuestUser) {
-                            showDialog(
-                              context: context,
-                              builder: (_) => const GuestGuard(),
-                            );
-                          } else {
-                            showDialog(
-                              context: context,
-                              builder: (_) =>
-                                  FlagIssueDialog(issueId: activeIssue.id),
-                            );
-                          }
-                        },
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.flag_outlined,
-                              size: 18,
-                              color: AppColors.urgent,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(context.tr('flag_issue')),
-                          ],
-                        ),
-                      ),
-                    ],
+                  FlagMenu(
+                    menuKey: Key('issueCardOverflow_${activeIssue.id}'),
+                    issueId: activeIssue.id,
+                    hasFlagged: flags.hasFlagged,
                   ),
                 ],
               ),
@@ -351,6 +313,7 @@ class IssueCard extends ConsumerWidget {
                 ),
               ],
 
+              if (flags.total > 0) FlagSummaryButton(summary: flags),
               // ── 7) Footer Actions (single action row, no divider) ─────
               const SizedBox(height: 12),
               Row(

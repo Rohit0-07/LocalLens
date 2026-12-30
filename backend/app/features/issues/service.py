@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import case, delete, false, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,7 @@ from app.features.issues.schemas import (
     FlaggedIssueItem,
     FlaggedQueueResponse,
     FlagOut,
+    FlagSummary,
     IssueCreate,
     IssueOut,
     IssueTimelineEventOut,
@@ -1115,6 +1116,39 @@ async def delete_comment(
     await session.commit()
 
 
+async def flag_summaries(
+    db: AsyncSession, issue_ids: set[int], user_id: int | None, secret: str
+) -> dict[int, FlagSummary]:
+    """Aggregate only visible page IDs. Never serialize a flag row into the feed."""
+    summaries = {issue_id: FlagSummary() for issue_id in issue_ids}
+    if not issue_ids:
+        return summaries
+    mine = false() if user_id is None else or_(
+        Flag.reporter_id == user_id,
+        Flag.anon_id == derive_anonymous_identity(user_id, secret),
+    )
+    rows = await db.execute(
+        select(Flag.issue_id, Flag.category, func.count(), func.max(case((mine, 1), else_=0)))
+        .where(Flag.issue_id.in_(issue_ids))
+        .group_by(Flag.issue_id, Flag.category)
+    )
+    for issue_id, category, count, own in rows:
+        summary = summaries[issue_id]
+        # Legacy categories are not trusted public text.
+        key = category if category in FlagCategory else FlagCategory.OTHER.value
+        summary.counts[key] = summary.counts.get(key, 0) + count
+        summary.has_flagged |= bool(own)
+    return summaries
+
+
+def _duplicate_flag() -> AppError:
+    return AppError(
+        status_code=409,
+        error_code="duplicate_flag",
+        detail="You have already flagged this issue.",
+    )
+
+
 async def create_flag(
     db: AsyncSession,
     issue_id: int,
@@ -1131,14 +1165,6 @@ async def create_flag(
             status_code=403, error_code="user_banned", detail="Your account has been suspended."
         )
 
-    rate_key = f"flag:{current_user.id}"
-    if not flag_rate_limiter.allow(rate_key):
-        raise AppError(
-            status_code=429,
-            error_code="rate_limit_exceeded",
-            detail="Rate limit exceeded. Maximum 5 flags per 10 minutes.",
-        )
-
     issue = await db.get(Issue, issue_id)
     if issue is None:
         raise AppError(status_code=404, error_code="not_found", detail="Issue not found.")
@@ -1146,16 +1172,19 @@ async def create_flag(
     anon_id_val = derive_anonymous_identity(current_user.id, secret or "secret")
 
     reporter_id_val = current_user.id if isinstance(current_user.id, int) else None
-    dup_stmt = select(Flag).where(
+    dup_stmt = select(Flag.id).where(
         Flag.issue_id == issue_id,
         (Flag.reporter_id == reporter_id_val) | (Flag.anon_id == anon_id_val),
-    )
-    dup_res = await db.execute(dup_stmt)
-    if dup_res.scalar_one_or_none() is not None:
+    ).limit(1)
+    if await db.scalar(dup_stmt) is not None:
+        raise _duplicate_flag()
+
+    rate_key = f"flag:{current_user.id}"
+    if not flag_rate_limiter.allow(rate_key):
         raise AppError(
-            status_code=409,
-            error_code="duplicate_flag",
-            detail="You have already flagged this issue.",
+            status_code=429,
+            error_code="rate_limit_exceeded",
+            detail="Rate limit exceeded. Maximum 5 flags per 10 minutes.",
         )
 
     category_val = (
@@ -1171,11 +1200,23 @@ async def create_flag(
         details=flag_in.details,
     )
     db.add(flag)
-    issue.flag_count = (issue.flag_count or 0) + 1
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        # Another writer may have won after our initial duplicate check.
+        if await db.scalar(dup_stmt) is not None:
+            raise _duplicate_flag() from None
+        raise
+    await db.execute(
+        update(Issue).where(Issue.id == issue_id).values(flag_count=Issue.flag_count + 1)
+    )
+    summaries = await flag_summaries(db, {issue_id}, reporter_id_val, secret or "secret")
     await db.commit()
     await db.refresh(flag)
 
     return FlagOut(
+        flag_summary=summaries[issue_id],
         id=flag.id,
         issue_id=flag.issue_id,
         category=flag.category,

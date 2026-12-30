@@ -13,6 +13,9 @@ import '../../feed/domain/issue.dart';
 import '../../feed/presentation/like_sync.dart';
 import '../../feed/presentation/media_lookahead.dart';
 import '../../issue_detail/presentation/widgets/comments_section.dart';
+import '../../issues/domain/flag_summary.dart';
+import '../../issues/presentation/providers/flag_issue_provider.dart';
+import '../../issues/presentation/widgets/flag_summary_button.dart';
 import 'reels_providers.dart';
 
 /// Instagram-Reels-style vertical, full-screen, infinitely scrolling feed of
@@ -150,6 +153,7 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
                     return _ReelPage(
                       issue: item.issue!,
                       thumbnailUrl: item.thumbnailUrl,
+                      flagSummary: item.flagSummary,
                       more: index == state.items.length - 1 && state.hasMore ? _more(state) : null,
                     );
                   },
@@ -213,7 +217,9 @@ class _ReelsScreenState extends ConsumerState<ReelsScreen> {
 
 /// A single full-screen reel: media up top, issue details overlaid bottom.
 class _ReelPage extends ConsumerWidget {
-  const _ReelPage({required this.issue, this.thumbnailUrl, this.more});
+  const _ReelPage({required this.issue, required this.flagSummary, this.thumbnailUrl, this.more});
+
+  final FlagSummary flagSummary;
 
   final String? thumbnailUrl;
   final Widget? more;
@@ -224,6 +230,7 @@ class _ReelPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final like = ref.watch(likeSyncProvider.select((likes) => likes[issue.id])) ??
         (liked: issue.hasUpvoted, count: issue.upvotesCount);
+    final flags = watchFlags(ref, issue.id, flagSummary);
     final mediaUrl = issue.mediaUrls.isNotEmpty ? issue.mediaUrls.first : null;
 
     final cover = thumbnailUrl == null
@@ -335,6 +342,7 @@ class _ReelPage extends ConsumerWidget {
                     style: const TextStyle(color: Colors.white70, height: 1.35),
                   ),
                 ],
+                if (flags.total > 0) FlagSummaryButton(summary: flags),
                 const SizedBox(height: 10),
                 Row(
                   children: [

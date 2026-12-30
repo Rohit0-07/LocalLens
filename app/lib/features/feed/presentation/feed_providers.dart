@@ -5,6 +5,7 @@ import '../../../core/feedback/error_copy.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/services/location_service.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../../geo/presentation/providers/geo_providers.dart';
 import '../data/feed_api.dart';
 import '../domain/feed_repository.dart';
@@ -142,6 +143,7 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
 
   @override
   Future<List<FeedItem>> build() async {
+    ref.watch(sessionProvider.select((session) => session?.userId));
     final pages = _FeedPages(
       ref.watch(feedRepositoryProvider),
       ref.watch(feedFilterProvider),
@@ -237,8 +239,7 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
       );
 
       final updatedList = List<FeedItem>.from(currentItems);
-      updatedList[index] =
-          FeedItem(itemType: FeedItemType.issue, issue: updatedIssue);
+      updatedList[index] = currentItems[index].withIssue(updatedIssue);
       state = AsyncData(updatedList);
     }
 
@@ -259,8 +260,7 @@ class MultiTypeFeedController extends AsyncNotifier<List<FeedItem>> {
         );
         if (latestIndex != -1) {
           final refreshedList = List<FeedItem>.from(latestItems);
-          refreshedList[latestIndex] =
-              FeedItem(itemType: FeedItemType.issue, issue: responseIssue);
+          refreshedList[latestIndex] = latestItems[latestIndex].withIssue(responseIssue);
           state = AsyncData(refreshedList);
         }
       }

@@ -9,10 +9,11 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/media_url.dart';
 import '../../../../shared/widgets/media_preview_widget.dart';
 import '../../../../shared/widgets/shimmer_loading.dart';
-import '../../../auth/presentation/auth_providers.dart';
-import '../../../auth/presentation/widgets/guest_guard.dart';
 import '../../../issue_detail/presentation/widgets/comments_section.dart';
+import '../../../issues/domain/flag_summary.dart';
+import '../../../issues/presentation/providers/flag_issue_provider.dart';
 import '../../../issues/presentation/widgets/flag_issue_dialog.dart';
+import '../../../issues/presentation/widgets/flag_summary_button.dart';
 import '../../domain/feed_item.dart';
 import '../../domain/win.dart';
 import '../feed_providers.dart';
@@ -60,22 +61,6 @@ class _WinCardState extends ConsumerState<WinCard> {
         ShareParams(text: '${widget.win.title} — LocalLens\n$deepLink'),
       );
     } catch (_) {}
-  }
-
-  void _flagWin(BuildContext context, WidgetRef ref) {
-    final session = ref.read(sessionProvider);
-    final isGuestUser = session == null || session.isGuest;
-    if (isGuestUser) {
-      showDialog(
-        context: context,
-        builder: (_) => const GuestGuard(),
-      );
-    } else {
-      showDialog(
-        context: context,
-        builder: (_) => FlagIssueDialog(issueId: widget.win.issueId),
-      );
-    }
   }
 
   void _showCommentsModal(BuildContext context) {
@@ -144,6 +129,10 @@ class _WinCardState extends ConsumerState<WinCard> {
     final galleryItems = _galleryItems;
 
     final multiFeed = ref.watch(multiTypeFeedProvider);
+    final post = multiFeed.asData?.value
+        .where((item) => item.win?.issueId == win.issueId || item.issue?.id == win.issueId)
+        .firstOrNull;
+    final flags = watchFlags(ref, win.issueId, post?.flagSummary ?? const FlagSummary());
     final linkedIssue = multiFeed.asData?.value
         .where((item) => item.itemType == FeedItemType.issue)
         .map((item) => item.issue)
@@ -200,31 +189,10 @@ class _WinCardState extends ConsumerState<WinCard> {
                     ),
                   ),
                   const Spacer(),
-                  PopupMenuButton<String>(
-                    key: Key('winCardOverflow_${win.id}'),
-                    icon: Icon(
-                      Icons.more_horiz_rounded,
-                      size: 20,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    itemBuilder: (context) => [
-                      PopupMenuItem<String>(
-                        key: Key('flagIssueOption_${win.issueId}'),
-                        value: 'flag',
-                        onTap: () => _flagWin(context, ref),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.flag_outlined,
-                              size: 18,
-                              color: AppColors.urgent,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(context.tr('flag_issue')),
-                          ],
-                        ),
-                      ),
-                    ],
+                  FlagMenu(
+                    menuKey: Key('winCardOverflow_${win.id}'),
+                    issueId: win.issueId,
+                    hasFlagged: flags.hasFlagged,
                   ),
                 ],
               ),
@@ -368,6 +336,7 @@ class _WinCardState extends ConsumerState<WinCard> {
                 ),
               ],
 
+              if (flags.total > 0) FlagSummaryButton(summary: flags),
               // ── Footer Actions (same row as IssueCard) ────────────────
               const SizedBox(height: 12),
               Row(
