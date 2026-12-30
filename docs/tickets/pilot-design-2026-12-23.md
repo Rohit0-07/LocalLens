@@ -1,6 +1,6 @@
 # LocalLens pilot design and deployment bug review
 
-Status: Done (design and review only). All findings remain open.
+Status: Done (design and review only). Follow-up tickets track implementation.
 
 ## Summary
 
@@ -67,7 +67,8 @@ Use two synthetic accounts in an isolated test. Verify that a mismatched owner, 
 
 ### 05 · Report creation can partially succeed
 
-Implementation is tracked in [atomic report creation](atomic-report-create.md).
+[Atomic report creation](bugs%20solved/atomic-report-create.md) landed in PR #30.
+Replay after a lost success response remains open.
 
 [Issue creation](../../backend/app/features/issues/service.py#L363-L381) commits before media linking. A later failure can leave a saved report with unlinked uploads, and a retry can duplicate the report.
 
@@ -75,6 +76,6 @@ Inject a failure between the writes in a disposable integration test. Require at
 
 ### 06 · Reachability can be mistaken for database readiness
 
-[Health](../../backend/app/api/health.py) deliberately returns OK when the database probe fails. This is valid for process liveness. The offline worker also uses it to decide whether to sync, so an outage can trigger futile retries.
+[Health](../../backend/app/api/health.py) deliberately returns OK when the database probe fails. This is valid for process liveness. The offline worker relied on device connectivity alone, so an outage could trigger futile retries. Follow [outbox readiness](outbox-readiness.md).
 
 Keep liveness separate. Verify a readiness endpoint returns 503 when storage or database access fails and that drafts remain queued until recovery.

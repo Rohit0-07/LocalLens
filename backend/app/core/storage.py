@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from tempfile import TemporaryFile
 from typing import Protocol
 
 from app.core.config import Settings
@@ -21,6 +22,8 @@ _BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
 
 class StorageBackend(Protocol):
+    def check_ready(self) -> None: ...
+
     async def save(self, key: str, data: bytes, content_type: str = "image/jpeg") -> str: ...
 
     async def delete(self, key: str) -> None: ...
@@ -33,6 +36,12 @@ class LocalStorage:
         self.settings = settings
         self.base_dir = settings.resolve_media_dir()
         self.base_dir.mkdir(parents=True, exist_ok=True)
+
+    def check_ready(self) -> None:
+        # Exercise an actual write, including full and read-only volumes.
+        with TemporaryFile(dir=self.base_dir) as probe:
+            probe.write(b"1")
+            probe.flush()
 
     async def save(self, key: str, data: bytes, content_type: str = "image/jpeg") -> str:
         # Use to_thread for file IO to not block event loop.
@@ -56,6 +65,10 @@ class S3Storage:
         self.bucket = settings.s3_bucket
         self.public_base = settings.s3_public_base() or f"https://{self.bucket}.s3.amazonaws.com"
         self._client = None  # lazy
+
+    def check_ready(self) -> None:
+        # A non-mutating check for bucket access, not a guarantee of PutObject.
+        self._client_or_raise().head_bucket(Bucket=self.bucket)
 
     def _client_or_raise(self) -> object:
         if self._client is not None:
@@ -109,6 +122,12 @@ class S3Storage:
 
     def url_for(self, key: str) -> str:
         return f"{self.public_base.rstrip('/')}/{Path(key).name}"
+
+
+def check_storage_ready(settings: Settings) -> None:
+    if settings.storage_backend == "s3" and not settings.s3_bucket:
+        raise ValueError("S3 bucket not configured")
+    get_storage(settings).check_ready()
 
 
 def get_storage(settings: Settings | None = None) -> StorageBackend:
