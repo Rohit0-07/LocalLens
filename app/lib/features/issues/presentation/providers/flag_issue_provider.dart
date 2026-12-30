@@ -1,84 +1,72 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_exceptions.dart';
 import '../../../../core/network/network_providers.dart';
-import '../../../../core/storage/local_store.dart';
+import '../../../auth/presentation/auth_providers.dart';
+import '../../domain/flag_summary.dart';
 
-class FlagOut {
-  final int id;
-  final int issueId;
-  final int? reporterId;
-  final String? anonId;
-  final String category;
-  final String? details;
-  final String createdAt;
+enum FlagResult { submitted, duplicate, limited, failed }
 
-  FlagOut({
-    required this.id,
-    required this.issueId,
-    this.reporterId,
-    this.anonId,
-    required this.category,
-    this.details,
-    required this.createdAt,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'issue_id': issueId,
-        'reporter_id': reporterId,
-        'anon_id': anonId,
-        'category': category,
-        'details': details,
-        'created_at': createdAt,
-      };
-
-  factory FlagOut.fromJson(Map<String, dynamic> json) => FlagOut(
-        id: json['id'] as int,
-        issueId: json['issue_id'] as int,
-        reporterId: json['reporter_id'] as int?,
-        anonId: json['anon_id'] as String?,
-        category: json['category'] as String,
-        details: json['details'] as String?,
-        createdAt: json['created_at'] as String,
+/// Only successful submissions for the current account and API origin are
+/// retained. A feed refresh supplies the authoritative counts across devices.
+final flagIssueNotifierProvider =
+    StateNotifierProvider<FlagIssueNotifier, Map<int, FlagSummary>>((ref) {
+      final session = ref.watch(sessionProvider);
+      return FlagIssueNotifier(
+        ref.watch(apiClientProvider),
+        canFlag: session != null && !session.isGuest,
       );
-}
+    });
 
-class FlagIssueNotifier extends FamilyAsyncNotifier<FlagOut?, int> {
-  late int issueId;
-  bool isGuestUser = false;
-  bool submitCalled = false;
-  String? lastCategory;
-  String? lastDetails;
+class FlagIssueNotifier extends StateNotifier<Map<int, FlagSummary>> {
+  FlagIssueNotifier(this._client, {required this.canFlag}) : super(const {});
 
-  @override
-  Future<FlagOut?> build(int arg) async {
-    issueId = arg;
-    return null;
-  }
+  final ApiClient _client;
+  final bool canFlag;
+  final _pending = <int>{};
 
-  Future<bool> submitFlag({required String category, String? details}) async {
-    submitCalled = true;
-    lastCategory = category;
-    lastDetails = details;
-    if (isGuestUser) {
-      return false;
-    }
+  Future<FlagResult> submitFlag(
+    int issueId,
+    String category,
+    String details,
+  ) async {
+    if (!canFlag || !_pending.add(issueId)) return FlagResult.failed;
     try {
-      final client = ref.read(apiClientProvider);
-      final data = await client.postJson(
+      if (state[issueId]?.hasFlagged == true) return FlagResult.duplicate;
+      final data = await _client.postJson(
         '/issues/$issueId/flag',
-        body: {'category': category, 'details': details},
+        body: {'category': category, 'details': details.trim()},
       );
-      final flag = FlagOut.fromJson((data as Map).cast<String, dynamic>());
-      await LocalStore.instance.addFlaggedIssueId(issueId);
-      state = AsyncData(flag);
-      return true;
+      if (!mounted) return FlagResult.failed;
+      final summary = FlagSummary.fromJson(
+        data['flag_summary'] as Map<String, dynamic>?,
+      );
+      state = {...state, issueId: summary};
+      return FlagResult.submitted;
+    } on ApiServerException catch (error) {
+      if (!mounted) return FlagResult.failed;
+      if (error.code == 'duplicate_flag') {
+        state = {...state, issueId: const FlagSummary(hasFlagged: true)};
+        return FlagResult.duplicate;
+      }
+      if (error.statusCode == 429) return FlagResult.limited;
+      return FlagResult.failed;
     } catch (_) {
-      state = AsyncError('Failed to flag issue', StackTrace.current);
-      return false;
+      return FlagResult.failed;
+    } finally {
+      _pending.remove(issueId);
     }
   }
 }
 
-final flagIssueNotifierProvider = AsyncNotifierProviderFamily<
-    FlagIssueNotifier, FlagOut?, int>(FlagIssueNotifier.new);
+FlagSummary watchFlags(WidgetRef ref, int issueId, FlagSummary feed) {
+  final posted = ref.watch(
+    flagIssueNotifierProvider.select((flags) => flags[issueId]),
+  );
+  if (posted == null) return feed;
+  return FlagSummary(
+    counts: posted.total > feed.total ? posted.counts : feed.counts,
+    hasFlagged: posted.hasFlagged || feed.hasFlagged,
+  );
+}

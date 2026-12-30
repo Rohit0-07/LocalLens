@@ -32,9 +32,15 @@ class FlagCreate(BaseModel):
     details: str | None = Field(None, max_length=500)
 
 
+class FlagSummary(BaseModel):
+    counts: dict[str, int] = Field(default_factory=dict)
+    has_flagged: bool = False
+
+
 class FlagOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    flag_summary: FlagSummary
     id: int
     issue_id: int
     category: str

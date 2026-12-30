@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/presentation/auth_providers.dart';
 import '../../feed/domain/feed_item.dart';
 import '../../feed/domain/feed_repository.dart';
 import '../../feed/presentation/feed_providers.dart';
@@ -48,6 +49,7 @@ class ReelsController extends AsyncNotifier<ReelsState> {
 
   @override
   Future<ReelsState> build() async {
+    ref.watch(sessionProvider.select((session) => session?.userId));
     final generation = ++_generation;
     ref.onDispose(() => _generation++);
     _lastPrefetch = null;

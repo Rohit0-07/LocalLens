@@ -172,6 +172,17 @@ async def get_multi_type_feed(
         items = [item for item in items if _get_sort_tuple(item) < parsed_cursor]
 
     page = items[:limit]
+    posts = [
+        (row, row["id"] if row["item_type"] == "issue" else row["issue_id"])
+        for row in page
+        if row["item_type"] in ("issue", "win")
+    ]
+    summaries = await issues_service.flag_summaries(
+        session, {issue_id for _, issue_id in posts}, user_id, anon_hmac_secret
+    )
+    for row, issue_id in posts:
+        row["flag_summary"] = summaries[issue_id].model_dump()
+
     if feed_type == "issue":
         # Reels uses only the first photo. Seeded uploads can lack an issue link.
         photos = {row["id"]: row["media_urls"][0] for row in page if row.get("media_urls")}
