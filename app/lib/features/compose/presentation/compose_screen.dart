@@ -166,7 +166,30 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     });
   }
 
+  bool _publishing = false;
+  bool _savingDraft = false;
+
+  Future<void> _publishOnce() async {
+    if (_publishing || _savingDraft) return;
+    setState(() => _publishing = true);
+    try {
+      await _publish();
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
   Future<void> _saveAsDraft() async {
+    if (_savingDraft || _publishing) return;
+    setState(() => _savingDraft = true);
+    try {
+      await _saveDraft();
+    } finally {
+      if (mounted) setState(() => _savingDraft = false);
+    }
+  }
+
+  Future<void> _saveDraft() async {
     await ref
         .read(composeControllerProvider.notifier)
         .saveAsDraft(media: _attachedMediaList.toList());
@@ -174,7 +197,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Draft saved')));
+    ).showSnackBar(SnackBar(content: Text(context.tr('compose_draft_saved'))));
   }
 
   Future<void> _useMyLocation() async {
@@ -377,24 +400,11 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
       appBar: AppBar(
         title: Text(context.tr('compose_title')),
         actions: [
-          Padding(
-            key: const Key('composeLocationChip'),
-            padding: const EdgeInsets.only(right: 8),
-            child: Center(
-              child: WardLocationChip(state: ref.watch(wardLocationProvider)),
-            ),
-          ),
           IconButton(
             key: const Key('draftsButton'),
-            tooltip: 'Drafts',
+            tooltip: context.tr('compose_drafts'),
             icon: const Icon(Icons.drafts_outlined),
             onPressed: () => context.push(RoutePaths.drafts),
-          ),
-          IconButton(
-            key: const Key('saveAsDraftButton'),
-            tooltip: 'Save as draft',
-            icon: const Icon(Icons.save_outlined),
-            onPressed: _saveAsDraft,
           ),
           if (draft.hasContent)
             IconButton(
@@ -408,10 +418,49 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
             ),
         ],
       ),
+      bottomNavigationBar: Material(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: 8,
+            overflowSpacing: 8,
+            children: [
+              TextButton(
+                key: const Key('saveAsDraftButton'),
+                onPressed: _savingDraft || _publishing ? null : _saveAsDraft,
+                child: Text(context.tr('compose_save_draft')),
+              ),
+              FilledButton.icon(
+                key: const Key('compose_submit'),
+                onPressed: draft.title.length >= 5 && !_publishing && !_savingDraft
+                    ? _publishOnce
+                    : null,
+                icon: _publishing
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.send_outlined),
+                label: Text(context.tr('compose_publish')),
+              ),
+            ],
+          ),
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Align(
+              key: const Key('composeLocationChip'),
+              alignment: AlignmentDirectional.centerStart,
+              child: WardLocationChip(state: ref.watch(wardLocationProvider)),
+            ),
+            const SizedBox(height: 12),
             TextField(
               key: const Key('compose_title'),
               maxLength: 100,
@@ -674,7 +723,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
               key: const Key('compose_anonymous'),
               contentPadding: EdgeInsets.zero,
               title: Text(context.tr('compose_anonymous')),
-              subtitle: const Text('Zero-retention identity derivation'),
+              subtitle: Text(context.tr('compose_anonymous_help')),
               value: draft.isAnonymous,
               onChanged: (value) => ref
                   .read(composeControllerProvider.notifier)
@@ -687,12 +736,7 @@ class _ComposeScreenState extends ConsumerState<ComposeScreen> {
               label: Text(context.tr('near_dup_check')),
               onPressed: _checkNearDuplicates,
             ),
-            const SizedBox(height: 24),
-            _GradientPublishButton(
-              enabled: draft.title.length >= 5,
-              onPressed: _publish,
-              label: context.tr('compose_publish'),
-            ),
+
           ],
         ),
       ),
@@ -793,66 +837,16 @@ class _CategoryChoiceChip extends StatelessWidget {
       ),
       label: Text(StringFormatters.formatCategory(category)),
       selected: selected,
-      selectedColor: AppColors.brand.withValues(alpha: 0.14),
+      selectedColor: colorScheme.primaryContainer,
       side: BorderSide(
-        color: selected ? AppColors.brand : colorScheme.outlineVariant,
+        color: selected ? colorScheme.primary : colorScheme.outlineVariant,
       ),
       labelStyle: TextStyle(
-        color: selected ? AppColors.brand : colorScheme.onSurfaceVariant,
+        color: selected ? colorScheme.onPrimaryContainer : colorScheme.onSurfaceVariant,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
       showCheckmark: false,
       onSelected: onSelected,
-    );
-  }
-}
-
-/// Full-width signature CTA: solid brand fill when enabled, neutral
-/// grey when disabled.
-class _GradientPublishButton extends StatelessWidget {
-  const _GradientPublishButton({
-    required this.enabled,
-    required this.onPressed,
-    required this.label,
-  });
-
-  final bool enabled;
-  final VoidCallback onPressed;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: enabled
-                ? AppColors.brand
-                : theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: InkWell(
-            key: const Key('compose_submit'),
-            onTap: enabled ? onPressed : null,
-            borderRadius: BorderRadius.circular(14),
-            child: Center(
-              child: Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: enabled
-                      ? Colors.white
-                      : theme.colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

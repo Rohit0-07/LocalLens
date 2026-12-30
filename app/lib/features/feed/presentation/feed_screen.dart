@@ -368,21 +368,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       label: Text(label),
       selected: isSelected,
       showCheckmark: false,
-      selectedColor: isDark
-          ? AppColors.brand.withValues(alpha: 0.22)
-          : AppColors.brandLight,
+      selectedColor: theme.colorScheme.primaryContainer,
       backgroundColor: isDark
           ? theme.colorScheme.surfaceContainerHigh
           : theme.colorScheme.surface,
       side: BorderSide(
         color: isSelected
-            ? AppColors.brand
+            ? theme.colorScheme.primary
             : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
         width: isSelected ? 1.4 : 1,
       ),
       labelStyle: TextStyle(
         color: isSelected
-            ? AppColors.brand
+            ? theme.colorScheme.onPrimaryContainer
             : theme.colorScheme.onSurfaceVariant,
         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         fontSize: 13,
@@ -414,27 +412,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             : Icons.location_on_outlined,
         size: 15,
         color: isSelected
-            ? AppColors.brand
+            ? theme.colorScheme.onPrimaryContainer
             : theme.colorScheme.onSurfaceVariant,
       ),
       label: Text(label),
       selected: isSelected,
       showCheckmark: false,
-      selectedColor: isDark
-          ? AppColors.brand.withValues(alpha: 0.22)
-          : AppColors.brandLight,
+      selectedColor: theme.colorScheme.primaryContainer,
       backgroundColor: isDark
           ? theme.colorScheme.surfaceContainerHigh
           : theme.colorScheme.surface,
       side: BorderSide(
         color: isSelected
-            ? AppColors.brand
+            ? theme.colorScheme.primary
             : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
         width: isSelected ? 1.4 : 1,
       ),
       labelStyle: TextStyle(
         color: isSelected
-            ? AppColors.brand
+            ? theme.colorScheme.onPrimaryContainer
             : theme.colorScheme.onSurfaceVariant,
         fontWeight: FontWeight.w700,
         fontSize: 13,
@@ -461,16 +457,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isDark
-                  ? AppColors.brand.withValues(alpha: 0.2)
-                  : AppColors.brandLight,
+                  ? theme.colorScheme.primary.withValues(alpha: 0.2)
+                  : theme.colorScheme.primaryContainer,
               border: Border.all(
-                color: AppColors.brand.withValues(alpha: 0.3),
+                color: theme.colorScheme.primary.withValues(alpha: 0.3),
                 width: 1,
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.check_rounded,
-              color: AppColors.brand,
+              color: theme.colorScheme.primary,
               size: 24,
             ),
           ),

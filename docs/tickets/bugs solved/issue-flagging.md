@@ -1,6 +1,6 @@
 # AND-12 — One flag per profile and public category counts
 
-Status: Ready for review
+Status: Done (PR #26)
 
 ## Summary
 

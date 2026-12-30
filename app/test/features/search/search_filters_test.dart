@@ -189,6 +189,25 @@ Future<void> openSheet(WidgetTester tester, ProviderContainer container) async {
 }
 
 void main() {
+  testWidgets('long active filters fit on a narrow phone', (tester) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final harness = await buildHarness();
+    harness.container.read(searchFiltersProvider.notifier).apply(
+      const SearchFilters(
+        ward: 'Ward 45, A long municipal ward display name',
+        account: 'a_long_local_community_account_name',
+      ),
+    );
+    await tester.pumpWidget(wrap(harness.container));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('searchField')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('clearFiltersButton')).hitTestable(), findsOneWidget);
+  });
+
   testWidgets('filter icon is present with tooltip Filters', (tester) async {
     // §3.2.1 — icon present on SearchScreen with exact tooltip.
     final harness = await buildHarness();

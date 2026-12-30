@@ -265,10 +265,11 @@ class _ReelPage extends ConsumerWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
+                stops: const [0, 0.32, 0.82],
                 colors: [
                   Colors.black.withValues(alpha: 0.15),
                   Colors.transparent,
-                  Colors.black.withValues(alpha: 0.75),
+                  Colors.black.withValues(alpha: 0.90),
                 ],
               ),
             ),
