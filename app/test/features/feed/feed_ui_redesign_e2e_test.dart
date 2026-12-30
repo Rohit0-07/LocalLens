@@ -30,6 +30,7 @@ import 'package:local_lens/features/feed/presentation/feed_providers.dart';
 
 import '../../helpers.dart';
 import 'package:local_lens/features/feed/presentation/feed_screen.dart';
+import 'package:local_lens/features/feed/presentation/widgets/issue_card.dart';
 import 'package:local_lens/features/ward/data/repositories/ward_repository.dart';
 import 'package:local_lens/features/ward/domain/local_talk_post.dart';
 import 'package:local_lens/features/ward/domain/ward_detail_out.dart';
@@ -392,6 +393,52 @@ void main() {
     tester.view.physicalSize = const Size(800, 1800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+  }
+
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('older issue metadata fits at 320 pixels and text scale $scale', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const ward = 'Ward 122, Kanjurmarg East';
+      final issue = _buildIssue().copyWith(
+        ward: ward,
+        createdAt: DateTime.now().subtract(const Duration(days: 500)),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            fakeVoterLocationOverride,
+            feedRepositoryProvider.overrideWithValue(_FakeFeedRepository(items: [])),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [IssueCard(issue: issue)],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final metadata = find.byKey(const Key('issueHeaderMeta_101'));
+      final bounds = tester.getRect(metadata);
+      for (final label in ['ROAD', ward, '1y ago']) {
+        final text = find.descendant(of: metadata, matching: find.text(label));
+        expect(text, findsOneWidget);
+        final rect = tester.getRect(text);
+        expect(rect.left, greaterThanOrEqualTo(bounds.left));
+        expect(rect.right, lessThanOrEqualTo(bounds.right + 0.01));
+        expect(tester.widget<Text>(text).maxLines, isNull);
+      }
+    });
   }
 
   group('F-F Feed/Issues UI redesign', () {
