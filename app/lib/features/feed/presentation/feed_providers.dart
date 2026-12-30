@@ -104,13 +104,17 @@ final multiTypeFeedProvider = AsyncNotifierProvider<MultiTypeFeedController, Lis
 );
 
 class NearbyFeedLocationUnavailable implements Exception {
-  const NearbyFeedLocationUnavailable();
+  const NearbyFeedLocationUnavailable([this.failure = LocationFailure.unavailable]);
+
+  final LocationFailure failure;
 }
 
 final _nearbyFeedCoordinatesProvider =
     FutureProvider<({double lat, double lng})>((ref) async {
       try {
         return await ref.watch(deviceLocationProvider).getCurrentCoordinates();
+      } on LocationFailure catch (failure) {
+        throw NearbyFeedLocationUnavailable(failure);
       } catch (_) {
         throw const NearbyFeedLocationUnavailable();
       }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../data/map_api.dart';
 import '../../../../core/services/location_service.dart';
 import '../../../ward/domain/ward_summary_out.dart';
@@ -172,7 +173,6 @@ class MapState {
 
 class MapPinsNotifier extends StateNotifier<MapState> {
   final MapApi _mapApi;
-  final LocationService _locationService;
 
   /// Debounce window for viewport-triggered refetches (rapid pan/zoom coalesce
   /// into a single fetch).
@@ -184,7 +184,10 @@ class MapPinsNotifier extends StateNotifier<MapState> {
   /// fetch is in flight.
   bool _fetching = false;
 
-  MapPinsNotifier(this._mapApi, this._locationService) : super(const MapState()) {
+  late final Future<Position?> initialPosition;
+
+  MapPinsNotifier(this._mapApi, LocationService locationService) : super(const MapState()) {
+    initialPosition = locationService.getCurrentPosition();
     _initLocationAndFetch();
   }
 
@@ -195,7 +198,8 @@ class MapPinsNotifier extends StateNotifier<MapState> {
   }
 
   Future<void> _initLocationAndFetch() async {
-    final pos = await _locationService.getCurrentPosition();
+    final pos = await initialPosition;
+    if (!mounted) return;
     if (pos != null) {
       final bounds = MapBounds(
         minLat: pos.latitude - 0.08,
