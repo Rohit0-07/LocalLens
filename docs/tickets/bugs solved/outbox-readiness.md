@@ -1,6 +1,6 @@
 # Pilot 06 — Keep automatic outbox sync queued during service outages
 
-Status: Ready for review
+Status: Done (PR #31)
 
 ## Summary
 
