@@ -1,6 +1,6 @@
 # AND-14 — Share device location and report failures accurately
 
-Status: Ready for review
+Status: Done (PR #28)
 
 ## Summary
 
