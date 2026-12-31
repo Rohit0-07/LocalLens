@@ -110,6 +110,7 @@ class IssueCreate(BaseModel):
     is_shielded: bool = False
     media_url: str | None = None
     video_url: str | None = None
+    client_draft_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     media_urls: list[str] = Field(default_factory=list)
 
 

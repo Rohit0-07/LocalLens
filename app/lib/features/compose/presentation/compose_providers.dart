@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -168,10 +169,14 @@ class ComposeController extends Notifier<ComposeDraft> {
   /// surfaced directly instead of being queued — retries would never succeed.
   Future<bool> submit({List<CapturedMedia> media = const []}) async {
     _autosaveTimer?.cancel();
-    final current = state;
+    final draft = state;
+    final current = draft.id.isEmpty
+        ? draft.copyWith(id: _generateDraftId())
+        : draft;
+    state = current;
     final repo = ref.read(feedRepositoryProvider);
     final outbox = ref.read(offlineOutboxProvider);
-    final saveToOutbox = outbox.bindSubmission();
+    final saveToOutbox = outbox.bindSubmission(preserveSubmissionId: true);
     final draftStore = ref.read(draftStoreProvider);
     final mediaService = media.isEmpty ? null : ref.read(mediaServiceProvider);
     final capturedMediaStore = media.isEmpty
@@ -184,6 +189,7 @@ class ComposeController extends Notifier<ComposeDraft> {
 
     final uploaded = List<MediaUploadResult?>.filled(media.length, null);
     bool directSuccess = false;
+    var publishing = false;
     try {
       if (mediaService != null) {
         for (var index = 0; index < media.length; index++) {
@@ -204,6 +210,10 @@ class ComposeController extends Notifier<ComposeDraft> {
         }
       }
       outbox.requireActiveSession();
+      state = current.copyWith(media: media, latitude: lat, longitude: lng);
+      await draftStore.save(state);
+      outbox.requireActiveSession();
+      publishing = true;
       await repo.createIssue(
         title: current.title,
         description: current.description,
@@ -214,6 +224,7 @@ class ComposeController extends Notifier<ComposeDraft> {
         isFuzzed: current.isFuzzed,
         isShielded: current.isShielded,
         mediaUrls: uploaded.nonNulls.map((entry) => entry.url).toList(),
+        clientDraftId: current.id,
       );
       directSuccess = true;
     } catch (e) {
@@ -222,9 +233,13 @@ class ComposeController extends Notifier<ComposeDraft> {
         latitude: lat,
         longitude: lng,
       );
-      if (isSubmissionPauseError(e)) {
+      if (e is ApiServerException && e.code == 'report_retry_unavailable') {
+        await _finishSubmission(draft, draftStore, outbox);
+        rethrow;
+      }
+      if (isSubmissionPauseError(e) || (publishing && !_isValidationError(e))) {
         await saveToOutbox(queuedDraft, uploaded);
-        await _finishSubmission(current, draftStore, outbox);
+        await _finishSubmission(draft, draftStore, outbox);
         return false;
       }
       for (var index = 0; index < uploaded.length; index++) {
@@ -237,7 +252,7 @@ class ComposeController extends Notifier<ComposeDraft> {
         } catch (_) {}
       }
       if (outbox.isActive && _isValidationError(e)) {
-        await _finishSubmission(current, draftStore, outbox);
+        await _finishSubmission(draft, draftStore, outbox);
         rethrow;
       }
       await saveToOutbox(
@@ -246,7 +261,7 @@ class ComposeController extends Notifier<ComposeDraft> {
       );
     }
 
-    await _finishSubmission(current, draftStore, outbox);
+    await _finishSubmission(draft, draftStore, outbox);
     return directSuccess;
   }
 
@@ -276,4 +291,9 @@ class ComposeController extends Notifier<ComposeDraft> {
   }
 }
 
-String _generateDraftId() => 'draft_${DateTime.now().microsecondsSinceEpoch}';
+final _draftIdRandom = Random.secure();
+
+String _generateDraftId() {
+  final bytes = List.generate(16, (_) => _draftIdRandom.nextInt(256));
+  return 'draft_${base64Url.encode(bytes).replaceAll('=', '')}';
+}

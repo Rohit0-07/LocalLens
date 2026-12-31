@@ -128,10 +128,11 @@ class OfflineOutboxQueue {
   /// Captures permission to save one in-progress submission to its original
   /// owner if the session changes while preparing or sending it.
   Future<void> Function(ComposeDraft, List<MediaUploadResult?>)
-  bindSubmission() {
+  bindSubmission({bool preserveSubmissionId = false}) {
     requireActiveSession();
-    return (draft, uploaded) =>
-        _scopeState!.storage.run(() => _enqueue(draft, uploaded));
+    return (draft, uploaded) => _scopeState!.storage.run(
+      () => _enqueue(draft, uploaded, preserveSubmissionId: preserveSubmissionId),
+    );
   }
 
   int get pendingCount => getPendingQueue().length;
@@ -196,6 +197,17 @@ class OfflineOutboxQueue {
       try {
         published = await _publishDraft(draft, uploaded);
       } catch (error) {
+        if (error is ApiServerException &&
+            error.code == 'report_retry_unavailable') {
+          // Retire the queued entry while preserving the report's attachments.
+          await _mergeDraftResult(
+            draft.id,
+            retire: true,
+            attempt: null,
+            uploaded: null,
+          );
+          return (false, false);
+        }
         paused = isSubmissionPauseError(error);
         if (!paused && isActive) {
           // Validation errors are permanent. Other errors use the retry budget.
@@ -253,6 +265,7 @@ class OfflineOutboxQueue {
       isFuzzed: draft.isFuzzed,
       isShielded: draft.isShielded,
       mediaUrls: mediaUrls,
+      clientDraftId: draft.id,
     );
     return true;
   }
@@ -413,14 +426,17 @@ class OfflineOutboxQueue {
 
   Future<void> _enqueue(
     ComposeDraft draft,
-    List<MediaUploadResult?> uploaded,
-  ) async {
+    List<MediaUploadResult?> uploaded, {
+    bool preserveSubmissionId = false,
+  }) async {
     final queue = _loadQueue();
+    // A submission can already be waiting in the outbox after a restart.
+    if (preserveSubmissionId && queue.any((item) => item.id == draft.id)) return;
     final uploads = _loadUploads();
     final occupied = _occupiedIds(queue, _loadAttempts(), uploads);
-    final queuedDraft = draft.id.trim().isEmpty || occupied.contains(draft.id)
-        ? draft.copyWith(id: _allocateDraftId(occupied))
-        : draft;
+    final needsId = draft.id.trim().isEmpty ||
+        (!preserveSubmissionId && occupied.contains(draft.id));
+    final queuedDraft = needsId ? draft.copyWith(id: _allocateDraftId(occupied)) : draft;
     if (uploaded.any((entry) => entry != null)) {
       uploads[queuedDraft.id] = [
         for (final entry in uploaded)

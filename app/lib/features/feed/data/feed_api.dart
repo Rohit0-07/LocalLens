@@ -73,6 +73,7 @@ class FeedApi implements FeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) async {
     final data = await _client.postJson(
@@ -88,6 +89,7 @@ class FeedApi implements FeedRepository {
         'fuzz_location': isFuzzed,
         'is_shielded': isShielded,
         if (mediaUrls.isNotEmpty) 'media_urls': mediaUrls,
+        if (clientDraftId != null) 'client_draft_id': clientDraftId,
       },
     );
     return Issue.fromJson(data as Map<String, Object?>);

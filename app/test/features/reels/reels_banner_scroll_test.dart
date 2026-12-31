@@ -61,7 +61,7 @@ class _FakeFeedRepository implements FeedRepository {
   @override
   Future<Issue> fetchIssue(int issueId) => throw UnimplementedError();
   @override
-  Future<Issue> createIssue({required String title, required String description, required String category, required double latitude, required double longitude, required bool isAnonymous, bool isFuzzed = false, bool isShielded = false, List<String> mediaUrls = const []}) => throw UnimplementedError();
+  Future<Issue> createIssue({required String title, required String description, required String category, required double latitude, required double longitude, required bool isAnonymous, bool isFuzzed = false, bool isShielded = false, String? clientDraftId, List<String> mediaUrls = const []}) => throw UnimplementedError();
   @override
   Future<List<NearDuplicateCandidate>> checkNearDuplicates({required double latitude, required double longitude, String? category, double radiusKm = 0.030}) async => [];
   @override

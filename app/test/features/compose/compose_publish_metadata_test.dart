@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -192,6 +193,7 @@ class CreateIssueCall {
     required this.isFuzzed,
     required this.isShielded,
     required this.mediaUrls,
+    required this.clientDraftId,
   });
 
   final String title;
@@ -203,6 +205,7 @@ class CreateIssueCall {
   final bool isFuzzed;
   final bool isShielded;
   final List<String> mediaUrls;
+  final String? clientDraftId;
 }
 
 class TrackingFeedRepository extends FakeFeedRepository {
@@ -219,6 +222,7 @@ class TrackingFeedRepository extends FakeFeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) async {
     createIssueCalls.add(CreateIssueCall(
@@ -231,6 +235,7 @@ class TrackingFeedRepository extends FakeFeedRepository {
       isFuzzed: isFuzzed,
       isShielded: isShielded,
       mediaUrls: List.of(mediaUrls),
+      clientDraftId: clientDraftId,
     ));
     await beforeCreateResult?.call();
     return buildIssue(title: title);
@@ -398,6 +403,35 @@ void main() {
       });
     }
   }
+
+  test('lost publish response reuses the persisted key and uploaded photo', () async {
+    final media = FakeMediaService();
+    final repository = TrackingFeedRepository();
+    final container = buildContainer(mediaService: media, feedRepository: repository);
+    addTearDown(container.dispose);
+    final compose = container.read(composeControllerProvider.notifier);
+    final store = container.read(localStoreProvider);
+    final outbox = container.read(offlineOutboxProvider);
+    compose.loadDraft(buildDraft());
+    repository.beforeCreateResult = () async {
+      final stored = ComposeDraft.fromJson(
+        jsonDecode(store.loadDraft()!) as Map<String, Object?>,
+      );
+      expect(stored.id, repository.createIssueCalls.single.clientDraftId);
+      throw ApiNetworkException('Response lost');
+    };
+
+    expect(await compose.submit(media: [CapturedMedia(bytesBase64: 'aGVsbG8=')]), isFalse);
+    final first = repository.createIssueCalls.single;
+    expect(first.clientDraftId, isNotEmpty);
+    expect(outbox.getPendingQueue().single.id, first.clientDraftId);
+    expect(media.deleteCalls, isEmpty);
+    repository.beforeCreateResult = null;
+    expect(await outbox.flush(), 1);
+    expect(media.uploadCalls, hasLength(1));
+    expect(repository.createIssueCalls.last.clientDraftId, first.clientDraftId);
+    expect(repository.createIssueCalls.last.mediaUrls, first.mediaUrls);
+  });
 
   test('submit rolls back an upload when the next photo is invalid', () async {
     const invalid = MediaUploadException(

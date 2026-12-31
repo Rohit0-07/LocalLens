@@ -193,6 +193,7 @@ class TrackingFeedRepository extends FakeFeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) async {
     createIssueCalls.add(CreateIssueCall(
@@ -226,6 +227,7 @@ class FlakyFeedRepository extends TrackingFeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) async {
     if (remainingFailures > 0) {
