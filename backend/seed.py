@@ -392,7 +392,7 @@ async def _seed_notifications(
     def factory(row: dict[str, Any]) -> Notification:
         return Notification(
             id=row["id"],
-            user_id=str(row["user_id"]),
+            user_id=int(row["user_id"]),
             title=row["title"],
             body=row["body"],
             type=row["type"],

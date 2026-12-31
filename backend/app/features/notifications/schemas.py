@@ -1,11 +1,11 @@
 
 from app.core.fields import UTCDateTime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class NotificationOut(BaseModel):
     id: str
-    user_id: str
+    user_id: str = Field(coerce_numbers_to_str=True)
     title: str
     body: str
     type: str

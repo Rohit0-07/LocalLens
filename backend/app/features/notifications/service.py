@@ -14,18 +14,18 @@ async def get_user_notifications(
     offset: int = 0,
     unread_only: bool = False,
 ) -> tuple[list[Notification], int]:
-    str_user_id = str(user_id)
+    owner_id = int(user_id)
 
     # Get total unread count for user regardless of limit/offset/filter
     unread_stmt = select(func.count(Notification.id)).where(
-        Notification.user_id == str_user_id,
+        Notification.user_id == owner_id,
         Notification.is_read.is_(False),
     )
     unread_res = await session.execute(unread_stmt)
     unread_count = unread_res.scalar_one()
 
     # Query notifications list
-    stmt = select(Notification).where(Notification.user_id == str_user_id)
+    stmt = select(Notification).where(Notification.user_id == owner_id)
     if unread_only:
         stmt = stmt.where(Notification.is_read.is_(False))
 
@@ -41,10 +41,10 @@ async def mark_notification_as_read(
     notification_id: str,
     user_id: int | str,
 ) -> Notification:
-    str_user_id = str(user_id)
+    owner_id = int(user_id)
     notification = await session.get(Notification, notification_id)
 
-    if notification is None or notification.user_id != str_user_id:
+    if notification is None or notification.user_id != owner_id:
         raise AppError("Notification not found", status_code=404, code="not_found")
 
     if not notification.is_read:
@@ -59,11 +59,11 @@ async def mark_all_notifications_as_read(
     session: AsyncSession,
     user_id: int | str,
 ) -> int:
-    str_user_id = str(user_id)
+    owner_id = int(user_id)
     stmt = (
         update(Notification)
         .where(
-            Notification.user_id == str_user_id,
+            Notification.user_id == owner_id,
             Notification.is_read.is_(False),
         )
         .values(is_read=True)
@@ -83,7 +83,7 @@ async def create_notification(
     reference_id: str | None = None,
 ) -> Notification:
     notification = Notification(
-        user_id=str(user_id),
+        user_id=int(user_id),
         title=title,
         body=body,
         type=type,
