@@ -21,7 +21,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """Add missing columns to issues, users, and otp_codes tables."""
     with op.batch_alter_table('issues', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_hidden', sa.Boolean(), nullable=False, server_default=sa.text('0')))
+        batch_op.add_column(sa.Column('is_hidden', sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.add_column(sa.Column('flag_count', sa.Integer(), nullable=False, server_default=sa.text('0')))
         batch_op.add_column(sa.Column('comments_count', sa.Integer(), nullable=False, server_default=sa.text('0')))
 
@@ -34,9 +34,9 @@ def upgrade() -> None:
 
     with op.batch_alter_table('users', schema=None) as batch_op:
         batch_op.add_column(sa.Column('email', sa.String(length=255), nullable=True))
-        batch_op.add_column(sa.Column('is_admin', sa.Boolean(), nullable=False, server_default=sa.text('0')))
+        batch_op.add_column(sa.Column('is_admin', sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.add_column(sa.Column('role', sa.String(length=32), nullable=False, server_default=sa.text("'citizen'")))
-        batch_op.add_column(sa.Column('is_banned', sa.Boolean(), nullable=False, server_default=sa.text('0')))
+        batch_op.add_column(sa.Column('is_banned', sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.alter_column('phone',
                existing_type=sa.VARCHAR(length=20),
                nullable=True)

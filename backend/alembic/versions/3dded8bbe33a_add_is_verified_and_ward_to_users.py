@@ -21,7 +21,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """Add is_verified and ward columns to users."""
     with op.batch_alter_table('users', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_verified', sa.Boolean(), server_default=sa.text('1'), nullable=True))
+        batch_op.add_column(sa.Column('is_verified', sa.Boolean(), server_default=sa.true(), nullable=True))
         batch_op.add_column(sa.Column('ward', sa.String(length=64), server_default='Ward 45, Urban Central', nullable=True))
     op.execute("UPDATE users SET ward = 'Ward 45, Urban Central' WHERE ward IS NULL")
 
