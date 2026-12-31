@@ -59,6 +59,8 @@ Check original images and thumbnails as the owner, another resident and a signed
 
 ### 04 · Report attachment matching omits ownership
 
+Follow [report attachment ownership](report-attachment-ownership.md).
+
 [The media linker](../../backend/app/features/issues/service.py#L265-L289) matches original or thumbnail URLs without comparing the authenticated uploader to the report author. [Media rows](../../backend/app/features/media/models.py) carry a user ID. Enforce ownership before saving a report, including anonymous reports.
 
 Use two synthetic accounts in an isolated test. Verify that a mismatched owner, deleted upload or existing attachment leaves both the report and media tables unchanged. Check legacy URL fields too.
@@ -76,6 +78,8 @@ Inject a failure between the writes in a disposable integration test. Require at
 
 ### 06 · Reachability can be mistaken for database readiness
 
-[Health](../../backend/app/api/health.py) deliberately returns OK when the database probe fails. This is valid for process liveness. The offline worker relied on device connectivity alone, so an outage could trigger futile retries. Follow [outbox readiness](outbox-readiness.md).
+[Outbox readiness](bugs%20solved/outbox-readiness.md) landed in PR #31.
+[Health](../../backend/app/api/health.py) reports process liveness. Automatic
+publishing now checks database and media readiness before flushing drafts.
 
 Keep liveness separate. Verify a readiness endpoint returns 503 when storage or database access fails and that drafts remain queued until recovery.

@@ -115,10 +115,12 @@ async def test_report_creation_failure_rolls_back_and_can_retry(
     step: str,
 ) -> None:
     photo_url = "/api/v1/media/files/atomic-photo.jpg"
+    profile = await client.get("/api/v1/auth/me", headers=auth_headers)
     async with app.state.database.session_factory() as session:
         session.add(
             Media(
                 id="atomic-photo",
+                user_id=str(profile.json()["id"]),
                 url=photo_url,
                 thumbnail_url="/api/v1/media/files/atomic-cover.jpg",
                 watermark_label="test",
@@ -159,3 +161,81 @@ async def test_report_creation_failure_rolls_back_and_can_retry(
         assert await session.scalar(select(func.count(Issue.id))) == 1
         media = await session.get(Media, "atomic-photo")
         assert media is not None and media.issue_id == retried.json()["id"]
+
+
+@pytest.mark.parametrize(
+    ("field", "state"),
+    [
+        ("media_urls", "foreign"),
+        ("media_url", "foreign"),
+        ("video_url", "foreign"),
+        ("media_urls", "deleted"),
+        ("media_urls", "unregistered"),
+        ("media_urls", "ownerless"),
+        ("media_urls", "ambiguous"),
+    ],
+)
+async def test_invalid_attachment_rejects_whole_report(
+    app, client, auth_headers, create_user_headers, field, state
+):
+    owned = await _upload_media(client, auth_headers)
+    uploader = await create_user_headers("+919876540001") if state == "foreign" else auth_headers
+    other = await _upload_media(client, uploader)
+    url = other["thumbnail_url"] if field == "media_url" else other["url"]
+    if state == "deleted":
+        response = await client.delete(f"/api/v1/media/{other['id']}", headers=auth_headers)
+        assert response.status_code == 200
+    elif state == "unregistered":
+        url = "https://example.invalid/unregistered.jpg"
+    elif state in {"ownerless", "ambiguous"}:
+        async with app.state.database.session_factory() as session:
+            row = await session.get(Media, other["id"])
+            if state == "ownerless":
+                row.user_id = None
+            else:
+                row.thumbnail_url = owned["url"]
+            await session.commit()
+
+    payload = {
+        "title": "Damaged road",
+        "latitude": 19.11,
+        "longitude": 72.87,
+        "is_anonymous": field != "media_url",
+        "media_urls": [owned["url"]],
+    }
+    if field == "media_urls":
+        payload[field].append(url)
+    else:
+        payload[field] = url
+    response = await client.post("/api/v1/issues", json=payload, headers=auth_headers)
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_attachment"
+    async with app.state.database.session_factory() as session:
+        assert await session.scalar(select(func.count(Issue.id))) == 0
+    rows = await _linked_media_rows(app, [owned["id"], other["id"]])
+    assert len(rows) == 2
+    assert all(row.issue_id is None for row in rows)
+    assert sum(row.deleted_at is not None for row in rows) == int(state == "deleted")
+
+
+async def test_anonymous_author_can_link_thumbnail_but_cannot_reuse_original(
+    app, client, auth_headers
+):
+    photo = await _upload_media(client, auth_headers)
+    payload = {
+        "title": "Broken pavement",
+        "latitude": 19.11,
+        "longitude": 72.87,
+        "is_anonymous": True,
+        "media_url": photo["thumbnail_url"],
+    }
+    created = await client.post("/api/v1/issues", json=payload, headers=auth_headers)
+    assert created.status_code == 201
+    payload["media_url"] = photo["url"]
+    duplicate = await client.post("/api/v1/issues", json=payload, headers=auth_headers)
+    assert duplicate.status_code == 422
+    assert duplicate.json()["code"] == "invalid_attachment"
+    async with app.state.database.session_factory() as session:
+        assert await session.scalar(select(func.count(Issue.id))) == 1
+        row = await session.get(Media, photo["id"])
+        assert row.issue_id == created.json()["id"]

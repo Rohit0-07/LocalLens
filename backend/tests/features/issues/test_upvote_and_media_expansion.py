@@ -4,12 +4,15 @@ import pytest
 pytestmark = pytest.mark.asyncio
 
 
-async def test_create_issue_with_media_urls(client: httpx.AsyncClient, auth_headers: dict[str, str]):
+async def test_create_issue_with_media_urls(
+    client: httpx.AsyncClient, auth_headers: dict[str, str], register_uploads
+):
     """Creating an issue with a list of media_urls persists and returns media_urls in IssueOut."""
     media_list = [
         "https://res.cloudinary.com/demo/image/upload/img1.jpg",
         "https://res.cloudinary.com/demo/image/upload/img2.jpg",
     ]
+    await register_uploads(*media_list)
     response = await client.post(
         "/api/v1/issues",
         json={
@@ -37,9 +40,13 @@ async def test_create_issue_with_media_urls(client: httpx.AsyncClient, auth_head
 
 
 async def test_create_issue_with_media_url_and_video_url(
-    client: httpx.AsyncClient, auth_headers: dict[str, str]
+    client: httpx.AsyncClient, auth_headers: dict[str, str], register_uploads
 ):
     """Creating an issue with media_url and video_url populates media_urls list and single url fields."""
+    await register_uploads(
+        "https://res.cloudinary.com/demo/image/upload/barrier.jpg",
+        "https://res.cloudinary.com/demo/video/upload/dashcam.mp4",
+    )
     response = await client.post(
         "/api/v1/issues",
         json={

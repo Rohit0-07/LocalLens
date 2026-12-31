@@ -282,24 +282,44 @@ async def _link_media_to_issue(
     issue: Issue,
     media_urls: list[str],
 ) -> None:
-    """Link uploaded Media rows to the created issue by URL match.
-
-    Media rows whose ``url`` or ``thumbnail_url`` matches one of the issue's
-    media URLs get ``issue_id`` set so the media library can enforce
-    delete-after-publish semantics. The report creation transaction owns the
-    commit.
-    """
+    """Validate every attachment before linking it in the report transaction."""
     urls = set(media_urls)
     if not urls:
         return
     from app.features.media.models import Media
 
-    stmt = select(Media).where(or_(Media.url.in_(urls), Media.thumbnail_url.in_(urls)))
-    result = await session.execute(stmt)
-    media_rows = list(result.scalars().all())
-    for media in media_rows:
-        if media.issue_id is None:
-            media.issue_id = issue.id
+    # Lock in stable order when concurrent requests claim overlapping uploads.
+    # On SQLite the preceding issue flush already holds the write lock.
+    stmt = (
+        select(Media)
+        .where(or_(Media.url.in_(urls), Media.thumbnail_url.in_(urls)))
+        .order_by(Media.id)
+        .with_for_update()
+    )
+    rows = (await session.scalars(stmt)).all()
+    # Do not disclose whether a URL exists or which account owns it.
+    invalid = AppError(
+        "One or more attachments are unavailable",
+        status_code=422,
+        code="invalid_attachment",
+    )
+    remaining = urls.copy()
+    for media in rows:
+        matches = urls.intersection((media.url, media.thumbnail_url))
+        if (
+            issue.reporter_id is None
+            or media.user_id != str(issue.reporter_id)
+            or media.deleted_at is not None
+            or media.issue_id is not None
+            or not matches.issubset(remaining)  # ambiguous URL across rows
+        ):
+            raise invalid
+        remaining.difference_update(matches)
+    if remaining:
+        raise invalid
+
+    for media in rows:
+        media.issue_id = issue.id
 
 
 async def create_issue(

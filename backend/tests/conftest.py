@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest_asyncio
 from app.core.config import Settings
+from app.features.media.models import Media
 from app.main import create_app
 from fastapi import FastAPI
 
@@ -50,3 +51,27 @@ async def create_user_headers(client: httpx.AsyncClient):
         return {"Authorization": f"Bearer {token}"}
 
     return _create_user
+
+
+@pytest_asyncio.fixture
+async def register_uploads(app: FastAPI, client: httpx.AsyncClient, auth_headers: dict[str, str]):
+    """Register test URLs as uploads owned by the signed-in author."""
+    profile = await client.get("/api/v1/auth/me", headers=auth_headers)
+    assert profile.status_code == 200
+    owner = str(profile.json()["id"])
+
+    async def register(*urls: str) -> None:
+        async with app.state.database.session_factory() as session:
+            for url in urls:
+                session.add(
+                    Media(
+                        url=url,
+                        thumbnail_url=f"{url}.thumb",
+                        user_id=owner,
+                        watermark_label="test",
+                        derived_hash="test",
+                    )
+                )
+            await session.commit()
+
+    return register
