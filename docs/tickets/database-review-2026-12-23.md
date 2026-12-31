@@ -47,6 +47,8 @@ The quorum test used the real service with a temporary model-built schema. To is
 
 ### 1. Make fresh installs and upgrades converge
 
+Follow [Alembic schema parity](alembic-schema-parity.md) for the migration changes and tested upgrade paths.
+
 [Production startup](../../backend/app/main.py#L17-L29) relies on migrations. The [test fixture](../../backend/tests/conftest.py#L9-L21) builds tables from models, so passing those tests cannot establish migration parity. [Alembic](../../backend/alembic/env.py#L11-L26) explicitly imports only auth and issue models.
 
 | Gap | Required change |

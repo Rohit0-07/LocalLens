@@ -61,18 +61,18 @@ def upgrade() -> None:
 
     with op.batch_alter_table('issues', schema=None) as batch_op:
         batch_op.add_column(sa.Column('geohash', sa.String(length=12), nullable=True))
-        batch_op.add_column(sa.Column('ward', sa.String(length=64), nullable=False))
-        batch_op.add_column(sa.Column('fuzz_location', sa.Boolean(), nullable=False))
-        batch_op.add_column(sa.Column('is_fuzzed', sa.Boolean(), nullable=False))
-        batch_op.add_column(sa.Column('is_shielded', sa.Boolean(), nullable=False))
+        batch_op.add_column(sa.Column('ward', sa.String(length=64), nullable=False, server_default='Unmapped ward'))
+        batch_op.add_column(sa.Column('fuzz_location', sa.Boolean(), nullable=False, server_default=sa.false()))
+        batch_op.add_column(sa.Column('is_fuzzed', sa.Boolean(), nullable=False, server_default=sa.false()))
+        batch_op.add_column(sa.Column('is_shielded', sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.add_column(sa.Column('acknowledged_at', sa.DateTime(), nullable=True))
         batch_op.add_column(sa.Column('resolved_at', sa.DateTime(), nullable=True))
         batch_op.add_column(sa.Column('escalated_at', sa.DateTime(), nullable=True))
-        batch_op.add_column(sa.Column('upvotes_count', sa.Integer(), nullable=False))
+        batch_op.add_column(sa.Column('upvotes_count', sa.Integer(), nullable=False, server_default=sa.text('0')))
         batch_op.add_column(sa.Column('resolution_proof', sa.String(length=255), nullable=True))
         batch_op.add_column(sa.Column('resolution_notes', sa.Text(), nullable=True))
-        batch_op.add_column(sa.Column('confirmations_count', sa.Integer(), nullable=False))
-        batch_op.add_column(sa.Column('disputes_count', sa.Integer(), nullable=False))
+        batch_op.add_column(sa.Column('confirmations_count', sa.Integer(), nullable=False, server_default=sa.text('0')))
+        batch_op.add_column(sa.Column('disputes_count', sa.Integer(), nullable=False, server_default=sa.text('0')))
         batch_op.add_column(sa.Column('quorum_expires_at', sa.DateTime(), nullable=True))
         batch_op.alter_column('status',
                existing_type=sa.VARCHAR(length=24),
