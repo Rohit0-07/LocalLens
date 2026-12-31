@@ -2,7 +2,7 @@
 
 Covers `DELETE /api/v1/media/{media_id}`:
   - owner may soft-delete (returns ``{"success": True}``, DB ``deleted_at`` is
-    set, file is still served by ``GET /api/v1/media/files/...``),
+    set, access is denied by ``GET /api/v1/media/files/...``),
   - deleting a missing media id returns 404,
   - a non-owner gets 403 ``forbidden``,
   - a guest gets 403 ``guest_restricted``,
@@ -56,13 +56,13 @@ async def _media_row(app, media_id: str) -> Media | None:
 async def test_user_can_soft_delete_own_media(
     app, client: httpx.AsyncClient, auth_headers: dict[str, str]
 ) -> None:
-    """Owner delete returns success, sets deleted_at, and keeps the file served."""
+    """Owner delete returns success, sets deleted_at, and blocks file retrieval."""
     data = await _upload_media(client, auth_headers)
     media_id = data["id"]
     url = data["url"]
 
     # File is served before deletion
-    before = await client.get(url)
+    before = await client.get(url, headers=auth_headers)
     assert before.status_code == 200
 
     res = await client.delete(f"/api/v1/media/{media_id}", headers=auth_headers)
@@ -74,10 +74,10 @@ async def test_user_can_soft_delete_own_media(
     assert row is not None
     assert row.deleted_at is not None
 
-    # Soft delete: the file is still served by the files endpoint
-    after = await client.get(url)
-    assert after.status_code == 200
-    assert after.content == before.content
+    # Soft delete: the access is denied by the files endpoint
+    after = await client.get(url, headers=auth_headers)
+    assert after.status_code == 404
+    assert (await client.get(data["thumbnail_url"], headers=auth_headers)).status_code == 404
 
 
 async def test_delete_missing_media_returns_404(

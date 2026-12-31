@@ -12,15 +12,15 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, Response
 
-from app.api.deps import CurrentUser, SessionDep
+from app.api.deps import CurrentUser, OptionalUser, SessionDep, SettingsDep
 from app.core.exceptions import AppError
+from app.core.storage import S3Storage
 from app.features.media import service
 from app.features.media.schemas import MediaDeleteOut, MediaUploadOut
 from app.features.media.service import (
     create_media_record,
-    find_media_path,
 )
 
 router = APIRouter()
@@ -53,6 +53,7 @@ async def upload_media(
     request: Request,
     db: SessionDep,
     current_user: CurrentUser,
+    settings: SettingsDep,
     file: UploadFile | None = File(None),
     base64_payload: str | None = Form(None),
     is_in_app_camera: bool = Form(False),
@@ -111,6 +112,7 @@ async def upload_media(
 
     media = await create_media_record(
         db=db,
+        settings=settings,
         image_bytes=image_bytes,
         is_in_app_camera=is_in_app_camera,
         captured_lat=captured_lat,
@@ -139,27 +141,28 @@ async def delete_media(media_id: str, db: SessionDep, user: CurrentUser) -> Medi
 
 
 @router.get("/files/{filename}")
-async def get_media_file(filename: str):  # type: ignore[no-untyped-def]
-    clean_name = Path(filename).name
-    if not clean_name or clean_name != filename:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid filename",
-        )
-    file_path = await asyncio.to_thread(find_media_path, clean_name)
-    if file_path and file_path.exists():
-        return FileResponse(file_path, headers={"X-Content-Type-Options": "nosniff"})
-    # Bucket fallback: when storage is S3, redirect to public S3 URL
-    try:
-        from app.core.config import get_settings
-        from app.core.storage import get_storage
+async def get_media_file(
+    filename: str, db: SessionDep, viewer: OptionalUser, settings: SettingsDep
+) -> Response:
+    if not filename or Path(filename).name != filename or filename in (".", "..") or "\x00" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
 
-        settings = get_settings()
-        if settings.is_s3_enabled():
-            storage = get_storage(settings)
-            s3_url = storage.url_for(clean_name)
-            if s3_url.startswith("http"):
-                return RedirectResponse(url=s3_url, status_code=307)
-    except Exception:
-        pass
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    headers = {"Cache-Control": "private, no-store", "Vary": "Authorization"}
+    try:
+        fixture = await service.authorize_media(db, viewer, filename, settings)
+    except AppError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message, headers=headers) from None
+
+    if fixture is None and settings.is_s3_enabled():
+        try:
+            data = await asyncio.to_thread(
+                S3Storage(settings).read_image, filename, service.MAX_UPLOAD_BYTES + 65536
+            )
+        except Exception:
+            raise HTTPException(status_code=404, detail="File not found", headers=headers) from None
+        return Response(data, media_type="image/jpeg", headers=headers)
+
+    path = fixture or settings.resolve_media_dir() / filename
+    if not await asyncio.to_thread(lambda: path.is_file() and not path.is_symlink()):
+        raise HTTPException(status_code=404, detail="File not found", headers=headers)
+    return FileResponse(path, headers=headers)

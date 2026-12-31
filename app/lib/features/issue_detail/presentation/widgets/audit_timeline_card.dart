@@ -362,8 +362,8 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          Image.network(
-                            resolveMediaUrl(context, url),
+                          Image(
+                            image: mediaImage(context, resolveMediaUrl(context, url)),
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) =>
                                 const Icon(
@@ -450,8 +450,8 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
             child: Stack(
               children: [
                 if (!isEmptyUrl)
-                  Image.network(
-                    resolved,
+                  Image(
+                    image: mediaImage(context, resolved),
                     height: 100,
                     width: double.infinity,
                     fit: BoxFit.cover,
@@ -533,8 +533,8 @@ class _AuditTimelineCardState extends State<AuditTimelineCard> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (resolved.isNotEmpty)
-                Image.network(
-                  resolved,
+                Image(
+                  image: mediaImage(context, resolved),
                   fit: BoxFit.contain,
                   errorBuilder: (context, error, stackTrace) => const Padding(
                     padding: EdgeInsets.all(32),

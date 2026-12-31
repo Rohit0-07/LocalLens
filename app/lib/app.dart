@@ -9,6 +9,7 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/utils/media_url.dart';
+import 'features/auth/presentation/auth_providers.dart';
 
 class LocalLensApp extends ConsumerWidget {
   const LocalLensApp({super.key});
@@ -19,6 +20,7 @@ class LocalLensApp extends ConsumerWidget {
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(appLocaleProvider);
     final config = ref.watch(appConfigProvider);
+    final token = ref.watch(sessionProvider.select((session) => session?.accessToken));
 
     return MaterialApp.router(
       routerConfig: router,
@@ -36,6 +38,7 @@ class LocalLensApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       builder: (context, child) => MediaUrlScope(
         apiBaseUrl: config.apiBaseUrl,
+        accessToken: token,
         child: AppInfrastructure(child: child ?? const SizedBox.shrink()),
       ),
     );

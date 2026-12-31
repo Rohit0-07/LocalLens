@@ -115,7 +115,7 @@ async def test_upload_with_coords_embeds_gps_exif(
     data = res.json()
     assert (data["latitude"], data["longitude"]) == (19.113617, 72.869756)
 
-    file_res = await client.get(data["url"])
+    file_res = await client.get(data["url"], headers=auth_headers)
     assert file_res.status_code == 200
 
     exif = Image.open(BytesIO(file_res.content)).getexif()
@@ -147,7 +147,7 @@ async def test_fuzzed_upload_replaces_gps_exif_on_each_request(
         assert data["watermark_label"] == "LocalLens Verified"
         assert datetime.fromisoformat(data["captured_at"]) == datetime(2026, 8, 19, 10, 30, 40)
 
-        full_size = await client.get(data["url"])
+        full_size = await client.get(data["url"], headers=auth_headers)
         assert full_size.status_code == 200
         with Image.open(BytesIO(full_size.content)) as image:
             exif = image.getexif()
@@ -157,7 +157,7 @@ async def test_fuzzed_upload_replaces_gps_exif_on_each_request(
             assert gps[GPS.GPSTimeStamp] == (10, 30, 40)
             assert exif[Base.DateTime] == "2026:08:19 10:30:40"
 
-        thumbnail = await client.get(data["thumbnail_url"])
+        thumbnail = await client.get(data["thumbnail_url"], headers=auth_headers)
         assert thumbnail.status_code == 200
         with Image.open(BytesIO(thumbnail.content)) as image:
             assert IFD.GPSInfo not in image.getexif()
@@ -175,7 +175,7 @@ async def test_upload_without_coords_has_no_gps_exif(
     )
     assert res.status_code == 201, res.text
 
-    file_res = await client.get(res.json()["url"])
+    file_res = await client.get(res.json()["url"], headers=auth_headers)
     assert file_res.status_code == 200
 
     exif = Image.open(BytesIO(file_res.content)).getexif()

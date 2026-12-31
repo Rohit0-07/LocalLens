@@ -281,6 +281,8 @@ async def _link_media_to_issue(
     session: AsyncSession,
     issue: Issue,
     media_urls: list[str],
+    *,
+    uploader_id: int | None,
 ) -> None:
     """Validate every attachment before linking it in the report transaction."""
     urls = set(media_urls)
@@ -307,8 +309,8 @@ async def _link_media_to_issue(
     for media in rows:
         matches = urls.intersection((media.url, media.thumbnail_url))
         if (
-            issue.reporter_id is None
-            or media.user_id != str(issue.reporter_id)
+            uploader_id is None
+            or media.user_id != str(uploader_id)
             or media.deleted_at is not None
             or media.issue_id is not None
             or not matches.issubset(remaining)  # ambiguous URL across rows
@@ -416,7 +418,7 @@ async def create_issue(
             )
             for tag in tags
         )
-    await _link_media_to_issue(session, issue, media_urls_list)
+    await _link_media_to_issue(session, issue, media_urls_list, uploader_id=reporter_id)
     created = await _reloaded_issue(session, issue.id, viewer)
     await session.commit()
     return created
@@ -575,6 +577,7 @@ async def submit_resolution(
     if issue is None:
         raise AppError("Issue not found", status_code=404, code="not_found")
 
+    previous_proof = issue.resolution_proof
     # Keep the vote check and proof replacement in one database operation.
     has_votes = select(QuorumVote.id).where(QuorumVote.issue_id == issue_id).exists()
     updated_issue_id = await session.scalar(
@@ -596,6 +599,29 @@ async def submit_resolution(
             status_code=409,
             code="quorum_voting_started",
         )
+
+    if previous_proof != proof_url:
+        from app.features.media.models import Media
+
+        if proof_url.startswith("/api/v1/media/files/"):
+            await _link_media_to_issue(
+                session, issue, [proof_url], uploader_id=viewer.id if viewer else None
+            )
+        if previous_proof and previous_proof.startswith("/api/v1/media/files/"):
+            # A superseded proof becomes owner-only again. Preserve originals.
+            originals = [issue.media_url or "", issue.video_url or ""]
+            if issue.media_urls:
+                try:
+                    originals.extend(json.loads(issue.media_urls))
+                except (ValueError, TypeError):
+                    originals.append(issue.media_urls)
+            await session.execute(
+                update(Media).where(
+                    Media.issue_id == issue_id,
+                    or_(Media.url == previous_proof, Media.thumbnail_url == previous_proof),
+                    Media.url.not_in(originals), Media.thumbnail_url.not_in(originals),
+                ).values(issue_id=None)
+            )
 
     await session.commit()
     return await _reloaded_issue(session, issue_id, viewer)
@@ -727,6 +753,10 @@ async def create_win_for_issue(session: AsyncSession, issue: Issue) -> Win:
         .where(Media.issue_id == issue.id)
         .order_by(Media.created_at.asc())
     )
+    if issue.resolution_proof:
+        media_stmt = media_stmt.where(
+            Media.url != issue.resolution_proof, Media.thumbnail_url != issue.resolution_proof
+        )
     media_res = await session.execute(media_stmt)
     first_media = media_res.scalars().first()
     if first_media:

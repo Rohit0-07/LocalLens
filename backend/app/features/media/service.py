@@ -5,9 +5,14 @@ from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.features.auth.models import User
+from app.features.issues.models import Issue
+from app.features.issues.visibility import visible_issue_filter
 from app.features.media.models import Media
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -214,6 +219,7 @@ def _write_thumbnail(image_bytes: bytes, thumb_path: Path) -> None:
 async def create_media_record(
     db: AsyncSession,
     image_bytes: bytes,
+    settings: Settings,
     is_in_app_camera: bool = False,
     captured_lat: float | None = None,
     captured_lng: float | None = None,
@@ -240,7 +246,7 @@ async def create_media_record(
 
     from app.core.storage import get_storage
 
-    storage = get_storage()
+    storage = get_storage(settings)
     url = await storage.save(filename, file_bytes, content_type="image/jpeg")
     thumbnail_url = await storage.save(thumb_filename, thumb_bytes, content_type="image/jpeg")
 
@@ -297,3 +303,47 @@ async def delete_media_record(
     await db.commit()
     await db.refresh(media)
     return media
+
+
+async def authorize_media(
+    db: AsyncSession, viewer: User | None, filename: str, settings: Settings
+) -> Path | None:
+    """Return a bundled demo path or authorize a registered storage key."""
+    url = f"/api/v1/media/files/{filename}"
+    rows = (await db.scalars(select(Media).where(
+        or_(Media.url == url, Media.thumbnail_url == url)
+    ))).all()
+    unavailable = AppError("File not found", status_code=404, code="not_found")
+    if any(row.deleted_at is not None for row in rows):
+        raise unavailable
+
+    # Demo imports predate issue_id and some videos share a thumbnail.
+    # Only serve a bundled fixture itself, never an upload with the same name.
+    if settings.environment in ("development", "test") and not any(
+        row.issue_id is not None for row in rows
+    ):
+        fixture = _BACKEND_DIR.parent / "seed" / "media" / filename
+        if await asyncio.to_thread(fixture.is_file):
+            original = f"/api/v1/media/files/{filename.removeprefix('thumb_')}"
+            linked = await db.scalar(
+                select(Issue.id).where(
+                    or_(Issue.media_url == original, Issue.video_url == original,
+                        Issue.resolution_proof == original),
+                    visible_issue_filter(viewer),
+                ).limit(1)
+            )
+            if linked is None:
+                raise unavailable
+            return fixture
+
+    if len(rows) != 1:
+        raise unavailable
+    media = rows[0]
+    if media.issue_id is None:
+        if viewer is None or viewer.is_banned or media.user_id != str(viewer.id):
+            raise unavailable
+    elif await db.scalar(select(Issue.id).where(
+        Issue.id == media.issue_id, visible_issue_filter(viewer)
+    )) is None:
+        raise unavailable
+    return None

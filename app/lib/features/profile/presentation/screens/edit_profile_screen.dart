@@ -102,8 +102,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                             )
                           : photoUrl != null
                               ? ClipOval(
-                                  child: Image.network(
-                                    photoUrl,
+                                  child: Image(
+                                    image: mediaImage(context, photoUrl),
                                 width: 96,
                                 height: 96,
                                 fit: BoxFit.cover,

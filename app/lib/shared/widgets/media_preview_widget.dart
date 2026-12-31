@@ -4,8 +4,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/media_url.dart';
 import 'shimmer_loading.dart';
 
-ResizeImage previewImage(String url) => ResizeImage(
-  NetworkImage(url),
+ResizeImage previewImage(String url, {BuildContext? context}) => ResizeImage(
+  context == null ? NetworkImage(url) : mediaImage(context, url),
   width: 1024,
   height: 1024,
   policy: ResizeImagePolicy.fit,
@@ -412,7 +412,7 @@ class _MediaThumbnail extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     Widget imageWidget = Image(
-      image: previewImage(resolveMediaUrl(context, item.url)),
+      image: previewImage(resolveMediaUrl(context, item.url), context: context),
       fit: fit,
       width: double.infinity,
       height: double.infinity,
@@ -681,8 +681,8 @@ class _MediaFullScreenViewerState extends State<MediaFullScreenViewer> {
                   minScale: 0.5,
                   maxScale: 4.0,
                   child: Center(
-                    child: Image.network(
-                      resolveMediaUrl(context, item.url),
+                    child: Image(
+                      image: mediaImage(context, resolveMediaUrl(context, item.url)),
                       fit: BoxFit.contain,
                       errorBuilder: (ctx, err, stack) => const Center(
                         child: Column(
@@ -899,8 +899,8 @@ class _VideoPlayerSheetState extends State<VideoPlayerSheet> {
                             Positioned.fill(
                               child: Opacity(
                                 opacity: 0.35,
-                                child: Image.network(
-                                  resolveMediaUrl(context, widget.videoUrl),
+                                child: Image(
+                                  image: mediaImage(context, resolveMediaUrl(context, widget.videoUrl)),
                                   fit: BoxFit.cover,
                                   errorBuilder: (ctx, err, stack) => const Center(
                                     child: Icon(

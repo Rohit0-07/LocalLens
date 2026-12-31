@@ -155,6 +155,7 @@ def test_image_binary_validity():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("seeded_session")
 async def test_get_media_file_endpoint_jpeg(client: AsyncClient) -> None:
     """Test GET /api/v1/media/files/{filename} serves image/jpeg with 200 OK."""
     res = await client.get("/api/v1/media/files/issue_1_pothole.jpg")
@@ -164,6 +165,7 @@ async def test_get_media_file_endpoint_jpeg(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("seeded_session")
 async def test_get_media_file_endpoint_video_mp4(client: AsyncClient) -> None:
     """Test GET /api/v1/media/files/{filename} serves video/mp4 with 200 OK."""
     res = await client.get("/api/v1/media/files/demo_traffic_pothole.mp4")
@@ -174,6 +176,7 @@ async def test_get_media_file_endpoint_video_mp4(client: AsyncClient) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("seeded_session")
 async def test_get_media_file_endpoint_proof_and_thumbnail(client: AsyncClient) -> None:
     """Test GET /api/v1/media/files/{filename} for proof and thumbnail files."""
     res_proof = await client.get("/api/v1/media/files/proof_sewage_cleared.jpg")
@@ -329,3 +332,12 @@ async def test_quorum_votes_and_official_responses_consistency(
         issue = await seeded_session.get(Issue, qv.issue_id)
         assert issue is not None
         assert issue.status in ("pending_quorum", "resolved", "disputed")
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("seeded_session")
+async def test_demo_media_respects_shield_and_hidden_reports(client: AsyncClient) -> None:
+    for name in ("issue_11_construction_debris.jpg", "issue_19_spam_poster.jpg"):
+        for prefix in ("", "thumb_"):
+            assert (await client.get(f"/api/v1/media/files/{prefix}{name}")).status_code == 404
+    assert (await client.get("/api/v1/media/files/proof_wires_secured.jpg")).status_code == 200

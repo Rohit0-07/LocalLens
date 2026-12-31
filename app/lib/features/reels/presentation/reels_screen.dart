@@ -235,7 +235,7 @@ class _ReelPage extends ConsumerWidget {
 
     final cover = thumbnailUrl == null
         ? null
-        : NetworkImage(resolveMediaUrl(context, thumbnailUrl));
+        : mediaImage(context, resolveMediaUrl(context, thumbnailUrl));
     return GestureDetector(
       onTap: () => context.push(RoutePaths.issueDetailFor(issue.id)),
       child: Stack(
@@ -243,7 +243,7 @@ class _ReelPage extends ConsumerWidget {
         children: [
           if (mediaUrl != null)
             Image(
-              image: reelImage(resolveMediaUrl(context, mediaUrl)),
+              image: reelImage(resolveMediaUrl(context, mediaUrl), context: context),
               frameBuilder: (_, child, frame, _) {
                 if (frame != null || cover == null || !imageCache.containsKey(cover)) {
                   return child;
