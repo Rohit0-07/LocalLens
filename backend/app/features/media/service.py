@@ -276,7 +276,7 @@ async def delete_media_record(
     Raises ``AppError(403)`` when the record belongs to another user and
     ``AppError(409)`` when the media is attached to a live (non-hidden) issue.
     """
-    media = await db.get(Media, media_id)
+    media = await db.get(Media, media_id, with_for_update=True)
     if media is None or media.deleted_at is not None:
         return None
     if media.user_id != str(user_id):

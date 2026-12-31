@@ -12,9 +12,14 @@ async def test_my_issues_empty_initially(client: httpx.AsyncClient, auth_headers
 
 
 async def test_my_issues_returns_created_issues_with_media_and_reporter_id(
-    client: httpx.AsyncClient, auth_headers: dict[str, str], create_user_headers
+    client: httpx.AsyncClient, auth_headers: dict[str, str], create_user_headers, register_uploads
 ):
     """GET /api/v1/auth/me/issues returns all issues reported by the user with media fields and reporter_id."""
+    await register_uploads(
+        "https://res.cloudinary.com/demo/image/upload/lamp.jpg",
+        "https://res.cloudinary.com/demo/image/upload/water.jpg",
+        "https://res.cloudinary.com/demo/video/upload/water.mp4",
+    )
     # User A creates a non-anonymous issue with media
     issue1_res = await client.post(
         "/api/v1/issues",

@@ -1,7 +1,9 @@
+import json
 from datetime import UTC, datetime
 
 import httpx
 import pytest
+from app.features.issues.models import Issue
 from app.features.media.models import Media
 from fastapi import FastAPI
 from sqlalchemy import event
@@ -9,7 +11,7 @@ from sqlalchemy import event
 
 @pytest.mark.asyncio
 async def test_reel_covers_match_first_photo_in_one_query(
-    app: FastAPI, client: httpx.AsyncClient, auth_headers: dict[str, str]
+    app: FastAPI, client: httpx.AsyncClient
 ) -> None:
     async with app.state.database.session_factory() as session:
         for name in ["a", "b", "deleted", "other"]:
@@ -22,22 +24,20 @@ async def test_reel_covers_match_first_photo_in_one_query(
                     deleted_at=datetime.now(UTC) if name == "deleted" else None,
                 )
             )
+        # Historical reports can have missing, deleted or shared media.
+        for name in ["a", "b", "deleted", "missing"]:
+            session.add(
+                Issue(
+                    title=f"Damaged road {name}",
+                    description="Large pothole in the road",
+                    category="road",
+                    latitude=19.1136,
+                    longitude=72.8697,
+                    media_url=f"/{name}.jpg",
+                    media_urls=json.dumps([f"/{name}.jpg", "/other.jpg"]),
+                )
+            )
         await session.commit()
-    for name in ["a", "b", "deleted", "missing"]:
-        response = await client.post(
-            "/api/v1/issues",
-            headers=auth_headers,
-            json={
-                "title": f"Damaged road {name}",
-                "description": "Large pothole in the road",
-                "category": "road",
-                "latitude": 19.1136,
-                "longitude": 72.8697,
-                "is_anonymous": False,
-                "media_urls": [f"/{name}.jpg", "/other.jpg"],
-            },
-        )
-        assert response.status_code == 201, response.text
 
     queries = []
 
