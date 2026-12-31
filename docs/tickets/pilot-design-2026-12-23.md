@@ -68,7 +68,8 @@ undeleted uploads owned by the author. Legacy URL fields follow the same rule.
 ### 05 · Report creation can partially succeed
 
 [Atomic report creation](bugs%20solved/atomic-report-create.md) landed in PR #30.
-[Replay after a lost success response](report-retry-idempotency.md) remains open.
+[Replay after a lost success response](bugs%20solved/report-retry-idempotency.md)
+landed in PR #34.
 
 ### 06 · Reachability can be mistaken for database readiness
 
