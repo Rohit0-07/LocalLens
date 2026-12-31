@@ -21,6 +21,7 @@ _ALLOWED_STATUSES = {
     "pending_quorum",
     "resolved",
     "disputed",
+    "verification_expired",
 }
 
 

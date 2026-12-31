@@ -1,6 +1,6 @@
 # Pilot 05 follow-up — Make report creation safe to retry
 
-Status: Ready for review. Owner approved the schema change.
+Status: Done (PR #34)
 
 ## Summary
 

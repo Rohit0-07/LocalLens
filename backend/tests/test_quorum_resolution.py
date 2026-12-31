@@ -285,8 +285,13 @@ async def test_quorum_duplicate_vote_prevention(
     assert second_vote.json()["code"] == "already_voted"
 
 
+@pytest.mark.parametrize(
+    ("confirmations", "disputes", "expected"),
+    [(0, 0, "verification_expired"), (2, 0, "verification_expired"), (0, 1, "disputed"), (3, 0, "resolved")],
+)
 async def test_quorum_expiration_fallback(
-    app, client: httpx.AsyncClient, auth_headers: dict[str, str], admin_headers: dict[str, str]
+    app, client: httpx.AsyncClient, auth_headers: dict[str, str], admin_headers: dict[str, str],
+    confirmations: int, disputes: int, expected: str,
 ) -> None:
     create_res = await client.post(
         "/api/v1/issues",
@@ -312,6 +317,8 @@ async def test_quorum_expiration_fallback(
         issue = await session.get(Issue, issue_id)
         assert issue is not None
         issue.quorum_expires_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(days=1)
+        issue.confirmations_count = confirmations
+        issue.disputes_count = disputes
         await session.commit()
 
     # Missing token -> 401; authenticated non-admin -> 403 (admin/moderator only)
@@ -327,4 +334,13 @@ async def test_quorum_expiration_fallback(
         f"/api/v1/issues/{issue_id}/check-quorum-status", headers=admin_headers
     )
     assert check_res.status_code == 200
-    assert check_res.json()["status"] == "disputed"
+    assert check_res.json()["status"] == expected
+    repeated = await client.post(
+        f"/api/v1/issues/{issue_id}/check-quorum-status", headers=admin_headers
+    )
+    assert repeated.status_code == 200
+    assert repeated.json()["status"] == expected
+
+    results = await client.get("/api/v1/search", params={"status": expected})
+    assert results.status_code == 200
+    assert [result["id"] for result in results.json()] == [issue_id]

@@ -345,6 +345,13 @@ class AppStrings {
       'ta': 'தீர்க்கப்பட்டது',
       'te': 'పరిష్కరించబడింది',
     },
+    'status_verification_expired': {
+      'en': 'Verification expired',
+      'hi': 'सत्यापन की अवधि समाप्त',
+      'mr': 'पडताळणीची मुदत संपली',
+      'ta': 'சரிபார்ப்புக் காலம் முடிந்தது',
+      'te': 'ధృవీకరణ గడువు ముగిసింది',
+    },
     'status_disputed': {
       'en': 'Disputed',
       'hi': 'विवादित',

@@ -761,7 +761,7 @@ async def check_quorum_expiration(
 
     if issue.status == "pending_quorum" and issue.quorum_expires_at:
         if _utc_now() >= issue.quorum_expires_at and issue.confirmations_count < 3:
-            issue.status = "disputed"
+            issue.status = "disputed" if issue.disputes_count else "verification_expired"
             await session.commit()
             issue = await _reloaded_issue(session, issue_id, viewer)
         elif issue.confirmations_count >= 3 and issue.status != "resolved":
@@ -909,7 +909,7 @@ def _to_naive_utc(dt: datetime) -> datetime:
 
 def evaluate_escalation(issue: Issue, now: datetime | None = None) -> bool:
     now_dt = _to_naive_utc(now or _utc_now())
-    if issue.status in ("resolved", "forwarded", "pending_quorum", "disputed"):
+    if issue.status in ("resolved", "forwarded", "pending_quorum", "disputed", "verification_expired"):
         return False
 
     modified = False
