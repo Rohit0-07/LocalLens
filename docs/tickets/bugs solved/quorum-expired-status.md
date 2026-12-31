@@ -1,6 +1,6 @@
 # L-2 — Distinguish expired verification from a dispute
 
-Status: Ready for review. Owner approved the new status.
+Status: Done (PR #35)
 
 ## Summary
 
