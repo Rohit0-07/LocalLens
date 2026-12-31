@@ -1,6 +1,6 @@
 # Pilot 03 — Apply report visibility to photos and thumbnails
 
-Status: Ready for review
+Status: Done (PR #33)
 
 ## Summary
 
