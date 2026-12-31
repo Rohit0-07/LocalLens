@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/widgets.dart';
 
 import '../config/app_config.dart';
@@ -6,18 +8,21 @@ class MediaUrlScope extends InheritedWidget {
   const MediaUrlScope({
     super.key,
     required this.apiBaseUrl,
+    this.accessToken,
     required super.child,
   });
 
   final String apiBaseUrl;
+  final String? accessToken;
 
   @override
   bool updateShouldNotify(MediaUrlScope oldWidget) =>
-      apiBaseUrl != oldWidget.apiBaseUrl;
+      apiBaseUrl != oldWidget.apiBaseUrl ||
+      accessToken != oldWidget.accessToken;
 }
 
 /// Resolves a possibly-relative media URL (e.g. `/api/v1/media/files/x.jpg`)
-/// returned by the backend into a fully-qualified URL usable by `Image.network`.
+/// returned by the backend into a fully-qualified URL usable by Flutter.
 ///
 /// The backend stores media paths relative to the API root, so every URL
 /// must be absolutized against the API origin before it can be loaded over
@@ -49,4 +54,39 @@ String resolveMediaUrl(BuildContext context, String? url) {
     return '$base$trimmed';
   }
   return trimmed;
+}
+
+// NetworkImage includes its headers in cache keys and diagnostic strings.
+class _MediaHeaders extends UnmodifiableMapView<String, String> {
+  _MediaHeaders(String token) : super({'Authorization': 'Bearer $token'});
+
+  @override
+  String toString() => '{Authorization: [redacted]}';
+}
+
+final _filePath = RegExp(
+  r'^/api/v1/media/files/[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+$',
+);
+
+/// Only the configured API's file endpoint may receive the current credential.
+NetworkImage mediaImage(BuildContext context, String url) {
+  final scope = context.dependOnInheritedWidgetOfExactType<MediaUrlScope>();
+  final token = scope?.accessToken;
+  if (scope == null || token == null || token.isEmpty) return NetworkImage(url);
+  final api = Uri.tryParse(scope.apiBaseUrl);
+  final image = Uri.tryParse(url);
+  if (api == null ||
+      image == null ||
+      (api.scheme != 'http' && api.scheme != 'https') ||
+      api.host.isEmpty ||
+      image.scheme != api.scheme ||
+      image.host != api.host ||
+      image.port != api.port ||
+      image.userInfo.isNotEmpty ||
+      image.hasQuery ||
+      image.hasFragment ||
+      !_filePath.hasMatch(image.path)) {
+    return NetworkImage(url);
+  }
+  return NetworkImage(url, headers: _MediaHeaders(token));
 }

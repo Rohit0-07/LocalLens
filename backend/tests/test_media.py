@@ -100,7 +100,7 @@ async def test_upload_media_endpoint_multipart(
 
     # Test file retrieval endpoint (served bytes are the re-encoded JPEG)
     file_url = res_json["url"]
-    file_res = await client.get(file_url)
+    file_res = await client.get(file_url, headers=auth_headers)
     assert file_res.status_code == 200
     assert file_res.headers.get("x-content-type-options") == "nosniff"
     with Image.open(BytesIO(file_res.content)) as served:

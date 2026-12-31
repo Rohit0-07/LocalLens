@@ -91,12 +91,12 @@ Iterable<ImageProvider> feedImages(
     ].where(_photo).firstOrNull;
     if (url == null) continue;
     final resolved = resolveMediaUrl(context, url);
-    yield win == null ? previewImage(resolved) : NetworkImage(resolved);
+    yield win == null ? previewImage(resolved, context: context) : mediaImage(context, resolved);
   }
 }
 
-ImageProvider reelImage(String url) => ResizeImage(
-  NetworkImage(url),
+ImageProvider reelImage(String url, {BuildContext? context}) => ResizeImage(
+  context == null ? NetworkImage(url) : mediaImage(context, url),
   width: 1920,
   height: 1920,
   policy: ResizeImagePolicy.fit,
@@ -114,9 +114,9 @@ Iterable<ImageProvider> reelImages(
     final photo = item.issue?.mediaUrls.firstOrNull;
     if (!_photo(photo)) continue;
     if (distance <= 2) {
-      yield reelImage(resolveMediaUrl(context, photo));
+      yield reelImage(resolveMediaUrl(context, photo), context: context);
     } else if (_photo(item.thumbnailUrl) && item.thumbnailUrl != photo) {
-      yield NetworkImage(resolveMediaUrl(context, item.thumbnailUrl));
+      yield mediaImage(context, resolveMediaUrl(context, item.thumbnailUrl));
     }
   }
 }

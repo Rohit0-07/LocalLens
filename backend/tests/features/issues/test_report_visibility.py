@@ -414,3 +414,62 @@ async def test_linked_wins_follow_issue_visibility_and_hidden_issue_remains_in_m
     )
     assert response.status_code == 200, response.text
     assert [item["issue_id"] for item in response.json()["items"]] == [HIDDEN]
+
+
+@pytest.mark.usefixtures("reports")
+async def test_media_follows_report_visibility(app, client, viewers, tmp_path):
+    from app.features.media.models import Media
+
+    app.state.settings = app.state.settings.model_copy(update={"media_dir": str(tmp_path)})
+    async with app.state.database.session_factory() as db:
+        for key in [PUBLIC, RESOLVED, PRIVATE, PENDING, HIDDEN]:
+            paths = [f"{key}.jpg", f"thumb_{key}.jpg"]
+            for name in paths:
+                (tmp_path / name).write_bytes(b"fixture")
+            db.add(Media(
+                user_id="101", issue_id=key, watermark_label="test", derived_hash=str(key),
+                url=f"/api/v1/media/files/{paths[0]}", thumbnail_url=f"/api/v1/media/files/{paths[1]}",
+            ))
+        await db.commit()
+
+    for key in [PUBLIC, RESOLVED, PRIVATE, PENDING, HIDDEN]:
+        for viewer, headers in viewers.items():
+            allowed = key in (PUBLIC, RESOLVED) or (
+                key in (PRIVATE, PENDING) and viewer in ("reporter", "assigned", "moderator", "admin")
+            )
+            for prefix in ("", "thumb_"):
+                response = await client.get(f"/api/v1/media/files/{prefix}{key}.jpg", headers=headers)
+                assert response.status_code == (200 if allowed else 404), (viewer, prefix, key)
+                assert "location" not in response.headers
+                assert (response.content == b"fixture") == allowed
+                assert "no-store" in response.headers["cache-control"]
+
+
+@pytest.mark.usefixtures("reports")
+async def test_assigned_authority_proof_stays_private_during_quorum(app, client, viewers, tmp_path):
+    from app.features.media.models import Media
+
+    app.state.settings = app.state.settings.model_copy(update={"media_dir": str(tmp_path)})
+    url = "/api/v1/media/files/authority.jpg"
+    (tmp_path / "authority.jpg").write_bytes(b"proof")
+    async with app.state.database.session_factory() as db:
+        db.add(
+            Media(
+                user_id="103",
+                url=url,
+                thumbnail_url="/api/v1/media/files/thumb_authority.jpg",
+                watermark_label="test",
+                derived_hash="proof",
+            )
+        )
+        await db.commit()
+    assert (await client.get(url, headers=viewers["reporter"])).status_code == 404
+    result = await client.post(
+        f"/api/v1/issues/{PRIVATE}/resolve",
+        headers=viewers["assigned"],
+        json={"resolution_proof": url},
+    )
+    assert result.status_code == 200
+    assert (await client.get(url, headers=viewers["reporter"])).content == b"proof"
+    for name in ("resident", "same_ward", "signed_out"):
+        assert (await client.get(url, headers=viewers[name])).status_code == 404

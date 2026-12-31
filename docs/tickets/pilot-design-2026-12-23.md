@@ -53,17 +53,17 @@ Check email delivery to an approved test inbox within the configured expiry. Tes
 
 ### 03 · Media reads bypass report visibility
 
+Follow [report media visibility](report-media-visibility.md).
+
 [File retrieval](../../backend/app/features/media/router.py#L141-L168) uses a filename lookup or a storage redirect without checking report visibility or the requesting user. A private disk alone will not fix this API path.
 
 Check original images and thumbnails as the owner, another resident and a signed-out reader. Verify access after shielding, hiding and deletion. Unauthorized requests must return neither bytes nor a usable redirect. Include the GPS checks in the previous review.
 
 ### 04 · Report attachment matching omits ownership
 
-Follow [report attachment ownership](report-attachment-ownership.md).
-
-[The media linker](../../backend/app/features/issues/service.py#L265-L289) matches original or thumbnail URLs without comparing the authenticated uploader to the report author. [Media rows](../../backend/app/features/media/models.py) carry a user ID. Enforce ownership before saving a report, including anonymous reports.
-
-Use two synthetic accounts in an isolated test. Verify that a mismatched owner, deleted upload or existing attachment leaves both the report and media tables unchanged. Check legacy URL fields too.
+[Report attachment ownership](bugs%20solved/report-attachment-ownership.md)
+landed in PR #32. All new reports, including anonymous ones, require unused,
+undeleted uploads owned by the author. Legacy URL fields follow the same rule.
 
 ## P1 · Resolve before expanding the pilot
 

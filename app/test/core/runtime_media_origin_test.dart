@@ -142,6 +142,44 @@ void main() {
     },
   );
 
+  testWidgets('file previews isolate credentials and cache entries by session', (tester) async {
+    const base = 'https://local.test:8443';
+    const app = MaterialApp(
+      home: Scaffold(body: MediaPreviewWidget(mediaUrls: [_relativePhoto, _cdnPhoto])),
+    );
+    Future<NetworkImage> preview(String? token) async {
+      await tester.pumpWidget(MediaUrlScope(
+        apiBaseUrl: '$base/api/v1',
+        accessToken: token,
+        child: app,
+      ));
+      final sources = tester.widgetList<Image>(find.byType(Image))
+          .map((image) => (image.image as ResizeImage).imageProvider as NetworkImage);
+      expect(sources.singleWhere((p) => p.url == _cdnPhoto).headers, isNull);
+      return sources.singleWhere((p) => p.url == '$base$_relativePhoto');
+    }
+
+    final first = await preview(_token);
+    expect(first.headers?['Authorization'], 'Bearer $_token');
+    expect(first.toString(), isNot(contains(_token)));
+    final context = tester.element(find.byType(MediaPreviewWidget));
+    for (final url in [
+      'https://local.test$_relativePhoto',
+      'http://local.test:8443$_relativePhoto',
+      'https://local.test.evil.invalid:8443$_relativePhoto',
+      '$base/api/v1/other',
+      '$base$_relativePhoto?other=1',
+    ]) {
+      expect(mediaImage(context, url).headers, isNull);
+    }
+    final second = await preview('second-account');
+    expect(second, isNot(first));
+    expect(second.headers?['Authorization'], 'Bearer second-account');
+    final signedOut = await preview(null);
+    expect(signedOut.headers, isNull);
+    expect(signedOut, isNot(second));
+  });
+
   testWidgets('relative previews update while absolute URLs are preserved', (
     tester,
   ) async {

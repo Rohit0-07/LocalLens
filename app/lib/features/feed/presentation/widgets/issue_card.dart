@@ -406,8 +406,8 @@ class _CleanAvatar extends StatelessWidget {
         child: SizedBox(
           width: 36,
           height: 36,
-          child: Image.network(
-            resolvedPhoto,
+          child: Image(
+            image: mediaImage(context, resolvedPhoto),
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => _initialAvatar(
               colorScheme,

@@ -2,7 +2,7 @@
 
 Local is default and matches `backend/uploads/media` (via `Settings.resolve_media_dir`).
 When `storage_backend==s3` and `s3_bucket` is set, files are PUT to S3 via boto3
-(`asyncio.to_thread` to avoid blocking the event loop) and public URLs are returned.
+(`asyncio.to_thread` to avoid blocking the event loop) and API paths are returned.
 If boto3 is missing while S3 is enabled, a clear AppError is raised.
 """
 
@@ -63,7 +63,6 @@ class S3Storage:
             raise ValueError("S3 bucket not configured (LOCALLENS_S3_BUCKET)")
         self.settings = settings
         self.bucket = settings.s3_bucket
-        self.public_base = settings.s3_public_base() or f"https://{self.bucket}.s3.amazonaws.com"
         self._client = None  # lazy
 
     def check_ready(self) -> None:
@@ -105,11 +104,22 @@ class S3Storage:
                 Key=clean,
                 Body=data,
                 ContentType=content_type,
-                ACL="public-read",
+                CacheControl="private, no-store",
             )
 
         await asyncio.to_thread(_put)
-        return f"{self.public_base.rstrip('/')}/{clean}"
+        return self.url_for(clean)
+
+    def read_image(self, key: str, limit: int) -> bytes:
+        # Uploaded media consists of bounded JPEG originals and thumbnails.
+        body = self._client_or_raise().get_object(Bucket=self.bucket, Key=key)["Body"]
+        try:
+            data: bytes = body.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError("Media object exceeds size limit")
+            return data
+        finally:
+            body.close()
 
     async def delete(self, key: str) -> None:
         clean = Path(key).name
@@ -121,7 +131,7 @@ class S3Storage:
         await asyncio.to_thread(_del)
 
     def url_for(self, key: str) -> str:
-        return f"{self.public_base.rstrip('/')}/{Path(key).name}"
+        return f"/api/v1/media/files/{Path(key).name}"
 
 
 def check_storage_ready(settings: Settings) -> None:

@@ -1156,8 +1156,8 @@ class _UserIssueGridTile extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (issue.mediaUrls.isNotEmpty && issue.mediaUrls.first.isNotEmpty)
-              Image.network(
-                resolveMediaUrl(context, issue.mediaUrls.first),
+              Image(
+                image: mediaImage(context, resolveMediaUrl(context, issue.mediaUrls.first)),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
                     _gridFallback(theme, colorScheme, categoryColor),

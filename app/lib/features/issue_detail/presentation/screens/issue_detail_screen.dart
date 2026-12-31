@@ -425,8 +425,8 @@ class _CommunityVerificationWidget extends ConsumerWidget {
                       key: const Key('authorityProofPreview'),
                       borderRadius: BorderRadius.circular(8),
                       child: hasProofUrl
-                          ? Image.network(
-                              proofUrl,
+                          ? Image(
+                              image: mediaImage(context, proofUrl),
                               height: 140,
                               width: double.infinity,
                               fit: BoxFit.contain,

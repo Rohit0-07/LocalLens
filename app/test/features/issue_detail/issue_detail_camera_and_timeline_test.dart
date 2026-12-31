@@ -335,18 +335,29 @@ void main() {
       testWidgets('shows verification proof preview or fallback for $proof', (tester) async {
         final succeeds = proof?.startsWith('/') ?? false;
         if (succeeds) {
-          final provider = NetworkImage('https://pilot.example.invalid$proof');
+          final provider = NetworkImage(
+            'https://pilot.example.invalid$proof',
+            headers: const {'Authorization': 'Bearer test-authority'},
+          );
           final recorder = ui.PictureRecorder();
           ui.Canvas(recorder).drawColor(Colors.white, ui.BlendMode.src);
           final picture = recorder.endRecording();
           final frame = picture.toImageSync(8, 8);
           picture.dispose();
           final cache = PaintingBinding.instance.imageCache;
-          cache.putIfAbsent(
-            provider,
-            () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: frame))),
-          );
-          addTearDown(() => cache.evict(provider, includeLive: true));
+          // The gallery and verification panel load the same proof at two
+          // sizes. A failed gallery request also evicts the original key.
+          final galleryKey = await ResizeImage(
+            provider, width: 1024, height: 1024, policy: ResizeImagePolicy.fit,
+          ).obtainKey(ImageConfiguration.empty);
+          for (final key in <Object>[provider, galleryKey]) {
+            cache.putIfAbsent(
+              key,
+              () => OneFrameImageStreamCompleter(SynchronousFuture(ImageInfo(image: frame.clone()))),
+            );
+            addTearDown(() => cache.evict(key, includeLive: true));
+          }
+          frame.dispose();
         }
         final fakeFeed = TrackingFakeFeedRepository(issues: [
           buildIssue(id: 202, status: 'pending_quorum').copyWith(resolutionProof: proof),
@@ -358,6 +369,7 @@ void main() {
           ],
           child: const MediaUrlScope(
             apiBaseUrl: 'https://pilot.example.invalid/api/v1',
+            accessToken: 'test-authority',
             child: MaterialApp(home: IssueDetailScreen(issueId: 202)),
           ),
         ));
@@ -376,6 +388,8 @@ void main() {
           expect((image.image as NetworkImage).url, proof.startsWith('/')
               ? 'https://pilot.example.invalid$proof'
               : proof);
+          expect((image.image as NetworkImage).headers?['Authorization'],
+              succeeds ? 'Bearer test-authority' : null);
           expect(find.text(proof), findsNothing);
         }
         await tester.pumpAndSettle();

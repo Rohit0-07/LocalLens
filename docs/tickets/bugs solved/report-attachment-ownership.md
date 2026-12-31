@@ -1,6 +1,6 @@
 # Pilot 04 — Check attachment ownership when creating reports
 
-Status: Ready for review
+Status: Done (PR #32)
 
 ## Summary
 
@@ -46,7 +46,7 @@ external URLs. Existing reports and seed data remain unchanged.
 
 26 tests covering linking, deletion, feed covers, issue media fields and
 profile reports passed on isolated SQLite. The compose and offline paths
-both submit the upload response URL. The [database review](database-review-2026-12-23.md)
+both submit the upload response URL. The [database review](../database-review-2026-12-23.md)
 also notes mismatched owners in historical fixtures. Leave those records
 unchanged and keep any backfill separate.
 
