@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, String, func
+from sqlalchemy import Boolean, Date, DateTime, Integer, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -30,7 +30,7 @@ class User(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="citizen", nullable=False)
     is_verified: Mapped[bool | None] = mapped_column(
-        Boolean, default=True, server_default="1", nullable=True
+        Boolean, default=True, server_default=true(), nullable=True
     )
     ward: Mapped[str | None] = mapped_column(String(64), default="Ward 45, Urban Central", nullable=True)
     is_banned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
