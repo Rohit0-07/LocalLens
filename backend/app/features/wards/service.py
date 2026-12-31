@@ -59,58 +59,46 @@ def calculate_resolution_rate(total_issues: int, resolved_issues: int) -> float:
     return round((resolved_issues / total_issues) * 100.0, 2)
 
 
+async def _get_ward_metrics_by_id(
+    session: AsyncSession, ward_ids: list[int]
+) -> dict[int, tuple[int, int, int, int, float]]:
+    if not ward_ids:
+        return {}
+
+    count = func.count(Issue.id)
+    statement = (
+        select(
+            Ward.id,
+            count,
+            count.filter(
+                Issue.status.in_((
+                    "open", "acknowledged", "in_progress", "under_review",
+                    "unacknowledged", "pending_quorum",
+                ))
+            ),
+            count.filter(
+                Issue.status.in_(("escalated", "escalating", "forwarded"))
+                | Issue.escalated_at.isnot(None)
+            ),
+            count.filter(Issue.status == "resolved"),
+        )
+        .outerjoin(
+            Issue,
+            Issue.ward.in_((Ward.name, Ward.slug, Ward.code)) & public_issue_filter(),
+        )
+        .where(Ward.id.in_(ward_ids))
+        .group_by(Ward.id)
+    )
+    rows = await session.execute(statement)
+    return {
+        ward_id: (total, active, escalated, resolved, calculate_resolution_rate(total, resolved))
+        for ward_id, total, active, escalated, resolved in rows
+    }
+
+
 async def _get_ward_metrics(session: AsyncSession, ward: Ward) -> tuple[int, int, int, int, float]:
-    where_clause = (
-        (Issue.ward == ward.name)
-        | (Issue.ward == ward.slug)
-        | (Issue.ward == ward.code)
-        | (Issue.ward.ilike(f"%{ward.name}%"))
-        | (Issue.ward.ilike(f"%{ward.code}%"))
-    ) & public_issue_filter()
-
-    total_issues = (
-        await session.execute(select(func.count(Issue.id)).where(where_clause))
-    ).scalar_one()
-
-    resolved_issues = (
-        await session.execute(
-            select(func.count(Issue.id)).where(where_clause & (Issue.status == "resolved"))
-        )
-    ).scalar_one()
-
-    escalated_issues = (
-        await session.execute(
-            select(func.count(Issue.id)).where(
-                where_clause
-                & (
-                    (Issue.status.in_(["escalated", "escalating", "forwarded"]))
-                    | (Issue.escalated_at.isnot(None))
-                )
-            )
-        )
-    ).scalar_one()
-
-    active_issues = (
-        await session.execute(
-            select(func.count(Issue.id)).where(
-                where_clause
-                & Issue.status.in_(
-                    [
-                        "open",
-                        "acknowledged",
-                        "in_progress",
-                        "under_review",
-                        "unacknowledged",
-                        "pending_quorum",
-                    ]
-                )
-            )
-        )
-    ).scalar_one()
-
-    resolution_rate_pct = calculate_resolution_rate(total_issues, resolved_issues)
-
-    return total_issues, active_issues, escalated_issues, resolved_issues, resolution_rate_pct
+    metrics = await _get_ward_metrics_by_id(session, [ward.id])
+    return metrics.get(ward.id, (0, 0, 0, 0, 0.0))
 
 
 async def get_ward_detail(
@@ -139,7 +127,7 @@ async def get_ward_detail(
         resolution_rate_pct,
     ) = await _get_ward_metrics(session, ward)
 
-    where_clause = ((Issue.ward == ward.name) | (Issue.ward == ward.slug)) & public_issue_filter()
+    where_clause = Issue.ward.in_((ward.name, ward.slug, ward.code)) & public_issue_filter()
 
     # Top categories
     top_cat_stmt = (
@@ -227,9 +215,10 @@ async def list_wards(session: AsyncSession, limit: int = 20, offset: int = 0) ->
     wards_res = await session.execute(wards_stmt)
     wards = list(wards_res.scalars().all())
 
+    metrics = await _get_ward_metrics_by_id(session, [ward.id for ward in wards])
     items: list[WardSummaryOut] = []
     for w in wards:
-        total_i, active_i, esc_i, res_i, rate = await _get_ward_metrics(session, w)
+        total_i, active_i, esc_i, res_i, rate = metrics.get(w.id, (0, 0, 0, 0, 0.0))
         items.append(
             WardSummaryOut(
                 slug=w.slug,

@@ -1,6 +1,6 @@
 # Pilot 01 — Bring migrated databases in line with the backend models
 
-Status: Ready for review. Owner requested the schema parity fix.
+Status: Done (PR #37)
 
 ## Scope
 

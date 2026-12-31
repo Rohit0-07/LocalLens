@@ -1,6 +1,6 @@
 # postgres-boolean-migration — Fresh PostgreSQL upgrade fails on a Boolean default
 
-Status: Ready for review
+Status: Done (PR #36)
 
 Priority: P0 for PostgreSQL deployment
 
@@ -14,7 +14,7 @@ the current schema through the migration chain.
 
 The SQLAlchemy model schema has the same problem when it creates
 `representative_profiles.is_unclaimed` with `BOOLEAN DEFAULT 0`.
-The [database review](database-review-2026-12-23.md) also tracks the
+The [database review](../database-review-2026-12-23.md) also tracks the
 incompatible notification user foreign key, which was reproduced on 18.7.
 
 ## Files to touch

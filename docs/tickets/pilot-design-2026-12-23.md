@@ -33,7 +33,7 @@ git diff --exit-code HEAD -- && git status --short --untracked-files=all
 
 ### 01 · Fresh production schema is incomplete
 
-Follow [Alembic schema parity](alembic-schema-parity.md) for the implementation and verification.
+Follow [Alembic schema parity](bugs%20solved/alembic-schema-parity.md) for the implementation and verification.
 
 The Docker entrypoint runs Alembic. [Production startup](../../backend/app/main.py#L17-L29) skips the development schema bootstrap. A static comparison of feature model table names with literal Alembic table creation calls found only eight of 20 tables. [One revision](../../backend/alembic/versions/f0a1b2c3d4e5_add_indexes_and_vote_unique_constraints.py#L21-L26) guards indexes on three missing tables. [Report creation](../../backend/app/features/issues/service.py#L314-L337) queries representative profiles even when the ward has no assigned representative.
 
