@@ -67,6 +67,7 @@ class _RecordingFeedRepository implements FeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) =>
       throw UnimplementedError();

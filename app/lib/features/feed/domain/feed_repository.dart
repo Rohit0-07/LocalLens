@@ -31,6 +31,7 @@ abstract interface class FeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   });
 

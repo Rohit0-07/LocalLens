@@ -124,6 +124,7 @@ class FakeFeedRepository implements FeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) async {
     return buildIssue(title: title);

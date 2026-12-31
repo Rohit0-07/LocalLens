@@ -53,11 +53,9 @@ Check email delivery to an approved test inbox within the configured expiry. Tes
 
 ### 03 · Media reads bypass report visibility
 
-Follow [report media visibility](report-media-visibility.md).
-
-[File retrieval](../../backend/app/features/media/router.py#L141-L168) uses a filename lookup or a storage redirect without checking report visibility or the requesting user. A private disk alone will not fix this API path.
-
-Check original images and thumbnails as the owner, another resident and a signed-out reader. Verify access after shielding, hiding and deletion. Unauthorized requests must return neither bytes nor a usable redirect. Include the GPS checks in the previous review.
+[Report media visibility](bugs%20solved/report-media-visibility.md) landed in
+PR #33. The API checks report visibility before returning file bytes. Live
+bucket permissions and existing public objects still need review before rollout.
 
 ### 04 · Report attachment matching omits ownership
 
@@ -70,11 +68,7 @@ undeleted uploads owned by the author. Legacy URL fields follow the same rule.
 ### 05 · Report creation can partially succeed
 
 [Atomic report creation](bugs%20solved/atomic-report-create.md) landed in PR #30.
-Replay after a lost success response remains open.
-
-[Issue creation](../../backend/app/features/issues/service.py#L363-L381) commits before media linking. A later failure can leave a saved report with unlinked uploads, and a retry can duplicate the report.
-
-Inject a failure between the writes in a disposable integration test. Require atomic changes and one stable result per account and draft ID after a lost response.
+[Replay after a lost success response](report-retry-idempotency.md) remains open.
 
 ### 06 · Reachability can be mistaken for database readiness
 

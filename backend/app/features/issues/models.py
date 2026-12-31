@@ -28,6 +28,7 @@ class Issue(Base):
 
     __table_args__ = (
         Index("ix_issues_latitude_longitude", "latitude", "longitude"),
+        Index("uq_issues_reporter_draft", "reporter_id", "client_draft_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -47,6 +48,7 @@ class Issue(Base):
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     flag_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     reporter_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
+    client_draft_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     media_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     media_urls: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -142,6 +142,7 @@ class _PendingFeedRepository extends FakeFeedRepository {
     required bool isAnonymous,
     bool isFuzzed = false,
     bool isShielded = false,
+    String? clientDraftId,
     List<String> mediaUrls = const [],
   }) {
     dispatched = true;

@@ -324,6 +324,36 @@ async def _link_media_to_issue(
         media.issue_id = issue.id
 
 
+async def _find_report_retry(
+    session: AsyncSession, reporter_id: int, draft_id: str, viewer: User | None
+) -> Issue | None:
+    existing = (
+        await session.execute(
+            select(Issue.id, Issue.is_hidden).where(
+                Issue.reporter_id == reporter_id, Issue.client_draft_id == draft_id
+            )
+        )
+    ).one_or_none()
+    if existing is None:
+        return None
+    if existing.is_hidden:
+        raise AppError(
+            "The original report is no longer available",
+            status_code=404,
+            code="report_retry_unavailable",
+        )
+    try:
+        return await _reloaded_issue(session, existing.id, viewer)
+    except AppError as exc:
+        if exc.status_code != 404:
+            raise
+        raise AppError(
+            "The original report is no longer available",
+            status_code=404,
+            code="report_retry_unavailable",
+        ) from exc
+
+
 async def create_issue(
     session: AsyncSession,
     payload: IssueCreate,
@@ -331,7 +361,12 @@ async def create_issue(
     *,
     viewer: User | None = None,
 ) -> Issue:
-    effective_reporter_id = reporter_id
+    draft_id = payload.client_draft_id
+    if reporter_id is not None and draft_id is not None:
+        existing = await _find_report_retry(session, reporter_id, draft_id, viewer)
+        if existing is not None:
+            return existing
+
     is_fuzzed = payload.is_fuzzed or payload.fuzz_location
     if is_fuzzed:
         lat = round(payload.latitude, 2)
@@ -396,7 +431,8 @@ async def create_issue(
         fuzz_location=is_fuzzed,
         is_fuzzed=is_fuzzed,
         is_shielded=payload.is_shielded,
-        reporter_id=effective_reporter_id,
+        reporter_id=reporter_id,
+        client_draft_id=draft_id,
         media_url=first_media,
         video_url=payload.video_url,
         media_urls=json.dumps(media_urls_list) if media_urls_list else None,
@@ -409,8 +445,19 @@ async def create_issue(
         status="unacknowledged",
     )
     session.add(issue)
+    try:
+        await session.flush()
+    except IntegrityError:
+        if reporter_id is None or draft_id is None:
+            raise
+        await session.rollback()
+        if viewer is not None:
+            await session.refresh(viewer)
+        existing = await _find_report_retry(session, reporter_id, draft_id, viewer)
+        if existing is None:
+            raise
+        return existing
     tags = await civic_service.assign_tags(session, civic_wards, payload.category)
-    await session.flush()
     if tags:
         session.add_all(
             IssueCivicTag(
