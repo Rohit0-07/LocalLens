@@ -47,7 +47,7 @@ The quorum test used the real service with a temporary model-built schema. To is
 
 ### 1. Make fresh installs and upgrades converge
 
-Follow [Alembic schema parity](alembic-schema-parity.md) for the migration changes and tested upgrade paths.
+Follow [Alembic schema parity](bugs%20solved/alembic-schema-parity.md) for the migration changes and tested upgrade paths.
 
 [Production startup](../../backend/app/main.py#L17-L29) relies on migrations. The [test fixture](../../backend/tests/conftest.py#L9-L21) builds tables from models, so passing those tests cannot establish migration parity. [Alembic](../../backend/alembic/env.py#L11-L26) explicitly imports only auth and issue models.
 
@@ -91,6 +91,8 @@ Use `media.issue_id` and a display position for ordered attachments. Have the cl
 ## P1 · Fix before expanding beyond the first cohort
 
 ### 4. Route reports and compute statistics by ward ID
+
+The [ward metrics fix](ward-metrics-counts.md) addresses substring matching and per-ward count queries. Stable identifiers for report assignment are tracked separately.
 
 The [ward list](../../backend/app/features/wards/service.py#L227-L253) calls [four counts per ward](../../backend/app/features/wards/service.py#L66-L116). With 20 synthetic wards I measured **82 SELECTs**. With numeric codes, one report in Ward 45 counted in wards 4, 5 and 45. Moving it to Ward 9 with no matching representative [retained its Ward 45 representative](../../backend/app/features/issues/service.py#L1270-L1322).
 

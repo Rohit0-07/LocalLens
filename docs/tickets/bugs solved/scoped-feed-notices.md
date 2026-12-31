@@ -45,6 +45,6 @@ calculation with matching SQLite and PostgreSQL expressions.
 - All six cursor tests passed on PostgreSQL 18.7 using the same API and
   test cases. The disposable PostgreSQL schema used portable Boolean defaults
   and omitted the unrelated notifications table. Existing bootstrap problems
-  are tracked in the [migration ticket](../postgres-boolean-migration.md) and
+  are tracked in the [migration ticket](postgres-boolean-migration.md) and
   [database review](../database-review-2026-12-23.md).
 - Ruff and strict mypy passed.
