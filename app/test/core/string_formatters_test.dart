@@ -27,6 +27,7 @@ void main() {
       expect(StringFormatters.formatStatus('under_review'), equals('Under Review'));
       expect(StringFormatters.formatStatus('in_progress'), equals('Under Review'));
       expect(StringFormatters.formatStatus('pending_quorum'), equals('Pending Quorum'));
+      expect(StringFormatters.formatStatus('verification_expired'), 'Verification expired');
       expect(StringFormatters.formatStatus('resolved'), equals('Resolved'));
       expect(StringFormatters.formatStatus('needs_response'), equals('Needs Response'));
     });

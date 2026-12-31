@@ -228,10 +228,10 @@ void main() {
     expect(find.byKey(const Key('resetFiltersButton')), findsOneWidget);
   });
 
-  testWidgets('sheet shows all seven status chips and single-select replaces', (
+  testWidgets('sheet shows all status chips and single-select replaces', (
     tester,
   ) async {
-    // §3.2.2 — 7 chips; tapping a second one replaces the first.
+    // §3.2.2 — Tapping a second chip replaces the first.
     useTallSurface(tester);
     final harness = await buildHarness();
     await openSheet(tester, harness.container);
@@ -246,10 +246,11 @@ void main() {
           .selected,
       isTrue,
     );
-    await tester.tap(find.byKey(const Key('statusChip_resolved')));
+    expect(find.text('Verification expired'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('statusChip_verification_expired')));
     await tester.pump();
     expect(
-      tester.widget<ChoiceChip>(find.byKey(const Key('statusChip_resolved'))).selected,
+      tester.widget<ChoiceChip>(find.byKey(const Key('statusChip_verification_expired'))).selected,
       isTrue,
     );
     expect(

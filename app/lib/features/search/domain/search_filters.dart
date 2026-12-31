@@ -76,6 +76,7 @@ const kSearchStatusOptions = <String>[
   'pending_quorum',
   'resolved',
   'disputed',
+  'verification_expired',
 ];
 
 const kSearchCategoryOptions = <String>[

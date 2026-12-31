@@ -133,7 +133,11 @@ class _AdvancedFilterSheetState extends ConsumerState<AdvancedFilterSheet> {
                 for (final status in kSearchStatusOptions)
                   ChoiceChip(
                     key: Key('statusChip_$status'),
-                    label: Text(StringFormatters.formatStatus(status)),
+                    label: Text(
+                      status == 'verification_expired'
+                          ? context.tr('status_verification_expired')
+                          : StringFormatters.formatStatus(status),
+                    ),
                     selected: _selection.status == status,
                     onSelected: (_) => setState(() {
                       _selection = _selection.copyWith(status: status);

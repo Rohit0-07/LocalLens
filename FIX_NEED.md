@@ -59,7 +59,7 @@ Status legend: `[ ]` pending · `[~]` in progress · `[x]` done · `[-]` skipped
 ## LOW
 
 - [x] **L-1** Make UpvoteRequest body required (lat/lng defaulting to 0.0 causes bogus radius errors) (`issues/router.py:286-297`)
-- [-] **L-2** Expired quorum with zero disputes should not become "disputed" (`issues/service.py:583-586`) — SKIPPED: Flutter has no 'expired' status handling (string_formatters.dart:60-83); changing backend alone breaks UI expectations. Needs app-side follow-up first.
+- [x] **L-2** Expired verification windows without disputes now have a distinct status. [Ticket](docs/tickets/quorum-expired-status.md)
 - [x] **L-3** Comment count mismatch card vs detail (top-level only vs includes replies) (`social_action.dart:75`)
 - [x] **L-4** Notification unread count drifts on tapping already-read items; controller uses ref.read(sessionProvider) so it never rebuilds on sign-out (`notifications_controller.dart:60,106`)
 - [x] **L-5** Guard db.get(User, None) in moderate_issue ban_reporter path; remove fallback moderated_by=1 (`issues/service.py:1131,1141`)

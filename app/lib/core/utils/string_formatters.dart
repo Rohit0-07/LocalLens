@@ -71,6 +71,8 @@ class StringFormatters {
         return 'Escalated';
       case 'resolved':
         return 'Resolved';
+      case 'verification_expired':
+        return 'Verification expired';
       case 'disputed':
         return 'Disputed';
       case 'rejected':
